@@ -1,0 +1,5 @@
+Letakkan logo perusahaan asli di folder ini dengan nama persis:
+1. logo bsp.png
+2. logo migas.png
+
+Aplikasi sudah memakai kedua path tersebut. Jika file belum ada, UI menampilkan fallback text BSP/MIGAS.
