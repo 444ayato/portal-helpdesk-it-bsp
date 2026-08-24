@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { supabase } from "./lib/supabaseClient";
+import { testSupabaseConnection } from "./lib/testSupabase";
 
 import Login from "./pages/Login";
 import Layout from "./components/Layout";
@@ -33,15 +35,19 @@ function App() {
   |--------------------------------------------------------------------------
   */
 
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isLoggedIn, setIsLoggedIn] =
+    useState(false);
+
+  const [loadingAuth, setLoadingAuth] =
+    useState(true);
+
+  const [currentUser, setCurrentUser] =
+    useState(null);
 
   /*
   |--------------------------------------------------------------------------
   | CURRENT PAGE
   |--------------------------------------------------------------------------
-  |
-  | Semua nama halaman harus konsisten dengan Sidebar.
-  |
   */
 
   const [currentPage, setCurrentPage] =
@@ -49,14 +55,98 @@ function App() {
 
   /*
   |--------------------------------------------------------------------------
+  | SUPABASE AUTH SESSION
+  |--------------------------------------------------------------------------
+  */
+
+  useEffect(() => {
+    let mounted = true;
+
+    const checkSession = async () => {
+      const {
+        data,
+        error,
+      } = await supabase.auth.getSession();
+
+      if (error) {
+        console.error(
+          "Supabase session error:",
+          error
+        );
+      }
+
+      if (!mounted) return;
+
+      if (data?.session?.user) {
+        setCurrentUser(
+          data.session.user
+        );
+
+        setIsLoggedIn(true);
+      } else {
+        setCurrentUser(null);
+        setIsLoggedIn(false);
+      }
+
+      setLoadingAuth(false);
+    };
+
+    checkSession();
+
+    /*
+     * Memantau perubahan login/logout
+     */
+    const {
+      data: authListener,
+    } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        if (!mounted) return;
+
+        if (session?.user) {
+          setCurrentUser(
+            session.user
+          );
+
+          setIsLoggedIn(true);
+        } else {
+          setCurrentUser(null);
+          setIsLoggedIn(false);
+        }
+      }
+    );
+
+    return () => {
+      mounted = false;
+
+      authListener?.subscription?.unsubscribe();
+    };
+  }, []);
+
+  /*
+  |--------------------------------------------------------------------------
+  | TEST SUPABASE
+  |--------------------------------------------------------------------------
+  |
+  | Untuk sementara tetap kita pertahankan karena kamu
+  | sedang melakukan tahap pengujian koneksi Supabase.
+  |
+  */
+
+  useEffect(() => {
+    testSupabaseConnection();
+  }, []);
+
+  /*
+  |--------------------------------------------------------------------------
   | LOGIN HANDLER
   |--------------------------------------------------------------------------
   */
 
-  const handleLogin = () => {
+  const handleLogin = (user) => {
+    setCurrentUser(user);
+
     setIsLoggedIn(true);
 
-    // Setelah login masuk Dashboard
     setCurrentPage("dashboard");
   };
 
@@ -66,10 +156,23 @@ function App() {
   |--------------------------------------------------------------------------
   */
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    const { error } =
+      await supabase.auth.signOut();
+
+    if (error) {
+      console.error(
+        "Logout error:",
+        error
+      );
+
+      return;
+    }
+
+    setCurrentUser(null);
+
     setIsLoggedIn(false);
 
-    // Reset halaman
     setCurrentPage("dashboard");
   };
 
@@ -87,7 +190,6 @@ function App() {
 
       case "dashboard":
         return <Dashboard />;
-
 
       // ================================
       // PHONEBOOK
@@ -108,7 +210,6 @@ function App() {
       case "emergency":
         return <Emergency />;
 
-
       // ================================
       // TICKETING
       // ================================
@@ -128,7 +229,6 @@ function App() {
       case "inbox":
         return <Inbox />;
 
-
       // ================================
       // DEFAULT
       // ================================
@@ -138,6 +238,31 @@ function App() {
     }
   };
 
+  /*
+  |--------------------------------------------------------------------------
+  | LOADING SESSION
+  |--------------------------------------------------------------------------
+  */
+
+  if (loadingAuth) {
+    return (
+      <div className="login-page">
+        <div className="login-card">
+          <div className="login-heading">
+            <span className="login-icon">
+              🎫
+            </span>
+
+            <h1>IT Helpdesk Portal</h1>
+
+            <p>
+              Memeriksa sesi login...
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   /*
   |--------------------------------------------------------------------------
@@ -153,7 +278,6 @@ function App() {
     );
   }
 
-
   /*
   |--------------------------------------------------------------------------
   | MAIN APPLICATION
@@ -165,6 +289,7 @@ function App() {
       currentPage={currentPage}
       setCurrentPage={setCurrentPage}
       onLogout={handleLogout}
+      currentUser={currentUser}
     >
       {renderPage()}
     </Layout>
