@@ -1,15 +1,20 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { phoneLogs } from "../../data/dummyData";
+import { supabase } from "../../lib/supabaseClient";
 
 function LogPhone() {
   const [month, setMonth] = useState("Semua Bulan");
   const [year, setYear] = useState("2026");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [filteredLogs, setFilteredLogs] = useState(phoneLogs);
+
+  const [phoneLogs, setPhoneLogs] = useState([]);
+  const [filteredLogs, setFilteredLogs] = useState([]);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const monthMap = {
     Januari: 0,
@@ -26,12 +31,72 @@ function LogPhone() {
     Desember: 11,
   };
 
+  // ============================================================
+  // AMBIL DATA LOG TELEPON DARI SUPABASE
+  // ============================================================
+
+  const fetchPhoneLogs = async () => {
+    setLoading(true);
+    setError("");
+
+    const { data, error } = await supabase
+      .from("phone_logs")
+      .select(`
+        id,
+        log_date,
+        log_time,
+        caller,
+        caller_number,
+        destination,
+        destination_number,
+        description,
+        officer_id,
+        created_at
+      `)
+      .order("log_date", { ascending: false })
+      .order("log_time", { ascending: false });
+
+    if (error) {
+      console.error(
+        "Gagal mengambil data log telepon:",
+        error
+      );
+
+      setError(
+        "Gagal mengambil data log telepon dari database. " +
+          error.message
+      );
+
+      setPhoneLogs([]);
+      setFilteredLogs([]);
+      setLoading(false);
+
+      return;
+    }
+
+    setPhoneLogs(data || []);
+    setFilteredLogs(data || []);
+    setLoading(false);
+  };
+
+  // ============================================================
+  // LOAD DATA SAAT HALAMAN DIBUKA
+  // ============================================================
+
+  useEffect(() => {
+    fetchPhoneLogs();
+  }, []);
+
+  // ============================================================
+  // FILTER
+  // ============================================================
+
   const applyFilter = () => {
     const result = phoneLogs.filter((log) => {
-      const date = new Date(log.date);
+      const date = new Date(`${log.log_date}T00:00:00`);
 
       if (Number.isNaN(date.getTime())) {
-        return true;
+        return false;
       }
 
       if (
@@ -51,14 +116,14 @@ function LogPhone() {
 
       if (
         startDate &&
-        log.date < startDate
+        log.log_date < startDate
       ) {
         return false;
       }
 
       if (
         endDate &&
-        log.date > endDate
+        log.log_date > endDate
       ) {
         return false;
       }
@@ -69,6 +134,10 @@ function LogPhone() {
     setFilteredLogs(result);
   };
 
+  // ============================================================
+  // RESET FILTER
+  // ============================================================
+
   const resetFilter = () => {
     setMonth("Semua Bulan");
     setYear("2026");
@@ -77,18 +146,52 @@ function LogPhone() {
     setFilteredLogs(phoneLogs);
   };
 
+  // ============================================================
+  // FORMAT TANGGAL
+  // ============================================================
+
+  const formatDate = (date) => {
+    if (!date) {
+      return "-";
+    }
+
+    const value = new Date(`${date}T00:00:00`);
+
+    if (Number.isNaN(value.getTime())) {
+      return date;
+    }
+
+    return value.toLocaleDateString("id-ID");
+  };
+
+  // ============================================================
+  // FORMAT JAM
+  // ============================================================
+
+  const formatTime = (time) => {
+    if (!time) {
+      return "-";
+    }
+
+    return String(time).substring(0, 5);
+  };
+
+  // ============================================================
+  // EXPORT EXCEL
+  // ============================================================
+
   const exportExcel = () => {
     const data = filteredLogs.map(
       (log, index) => ({
         No: index + 1,
-        Tanggal: log.date,
-        Jam: log.time,
-        Penelepon: log.caller,
-        "No Penelepon": log.callerNumber,
-        Tujuan: log.destination,
-        "No Tujuan": log.destinationNumber,
-        Keterangan: log.description,
-        Petugas: log.officer,
+        Tanggal: log.log_date || "",
+        Jam: formatTime(log.log_time),
+        Penelepon: log.caller || "",
+        "No Penelepon": log.caller_number || "",
+        Tujuan: log.destination || "",
+        "No Tujuan": log.destination_number || "",
+        Keterangan: log.description || "",
+        "ID Petugas": log.officer_id || "",
       })
     );
 
@@ -110,6 +213,10 @@ function LogPhone() {
     );
   };
 
+  // ============================================================
+  // EXPORT PDF
+  // ============================================================
+
   const exportPDF = () => {
     const doc = new jsPDF({
       orientation: "landscape",
@@ -118,6 +225,7 @@ function LogPhone() {
     });
 
     doc.setFontSize(16);
+
     doc.text(
       "Log Telepon - IT Helpdesk",
       14,
@@ -125,6 +233,7 @@ function LogPhone() {
     );
 
     doc.setFontSize(10);
+
     doc.text(
       `Total data: ${filteredLogs.length}`,
       14,
@@ -133,6 +242,7 @@ function LogPhone() {
 
     autoTable(doc, {
       startY: 28,
+
       head: [[
         "No",
         "Tanggal",
@@ -142,21 +252,23 @@ function LogPhone() {
         "Tujuan",
         "No Tujuan",
         "Keterangan",
-        "Petugas",
+        "ID Petugas",
       ]],
+
       body: filteredLogs.map(
         (log, index) => [
           index + 1,
-          log.date,
-          log.time,
-          log.caller,
-          log.callerNumber,
-          log.destination,
-          log.destinationNumber,
-          log.description,
-          log.officer,
+          log.log_date || "-",
+          formatTime(log.log_time),
+          log.caller || "-",
+          log.caller_number || "-",
+          log.destination || "-",
+          log.destination_number || "-",
+          log.description || "-",
+          log.officer_id || "-",
         ]
       ),
+
       styles: {
         fontSize: 7,
       },
@@ -165,8 +277,17 @@ function LogPhone() {
     doc.save("Log-Telepon.pdf");
   };
 
+  // ============================================================
+  // RENDER
+  // ============================================================
+
   return (
     <div className="page">
+
+      {/* ======================================================
+          HEADER
+      ====================================================== */}
+
       <div className="page-heading">
         <div>
           <div className="eyebrow">
@@ -181,10 +302,12 @@ function LogPhone() {
         </div>
 
         <div className="action-group">
+
           <button
             type="button"
             className="excel-button"
             onClick={exportExcel}
+            disabled={loading || filteredLogs.length === 0}
           >
             📊 Export Excel
           </button>
@@ -193,18 +316,36 @@ function LogPhone() {
             type="button"
             className="pdf-button"
             onClick={exportPDF}
+            disabled={loading || filteredLogs.length === 0}
           >
             📄 Export PDF
           </button>
+
         </div>
       </div>
 
+      {/* ======================================================
+          ERROR DATABASE
+      ====================================================== */}
+
+      {error && (
+        <div className="login-error">
+          ⚠️ {error}
+        </div>
+      )}
+
+      {/* ======================================================
+          FILTER
+      ====================================================== */}
+
       <section className="content-card">
+
         <div className="filter-header">
           <h3>🔎 Filter Log Telepon</h3>
         </div>
 
         <div className="filter-grid">
+
           <div className="form-group">
             <label>Bulan</label>
 
@@ -239,6 +380,7 @@ function LogPhone() {
                 setYear(e.target.value)
               }
             >
+              <option>Semua Tahun</option>
               <option>2026</option>
               <option>2025</option>
               <option>2024</option>
@@ -284,22 +426,34 @@ function LogPhone() {
           >
             ↻ Reset
           </button>
+
         </div>
       </section>
 
+      {/* ======================================================
+          DATA
+      ====================================================== */}
+
       <section className="content-card">
+
         <div className="card-heading">
+
           <div>
             <h2>📞 Data Log Telepon</h2>
 
             <p>
-              {filteredLogs.length} data ditemukan
+              {loading
+                ? "Memuat data..."
+                : `${filteredLogs.length} data ditemukan`}
             </p>
           </div>
+
         </div>
 
         <div className="table-wrapper">
+
           <table>
+
             <thead>
               <tr>
                 <th>No</th>
@@ -315,7 +469,23 @@ function LogPhone() {
             </thead>
 
             <tbody>
-              {filteredLogs.length === 0 ? (
+
+              {loading ? (
+
+                <tr>
+                  <td
+                    colSpan="9"
+                    style={{
+                      textAlign: "center",
+                      padding: "30px",
+                    }}
+                  >
+                    Memuat data log telepon...
+                  </td>
+                </tr>
+
+              ) : filteredLogs.length === 0 ? (
+
                 <tr>
                   <td
                     colSpan="9"
@@ -327,35 +497,65 @@ function LogPhone() {
                     Tidak ada data ditemukan.
                   </td>
                 </tr>
+
               ) : (
+
                 filteredLogs.map(
                   (log, index) => (
+
                     <tr key={log.id}>
-                      <td>{index + 1}</td>
-                      <td>{log.date}</td>
-                      <td>{log.time}</td>
-                      <td>{log.caller}</td>
+
                       <td>
-                        {log.callerNumber}
+                        {index + 1}
                       </td>
+
                       <td>
-                        {log.destination}
+                        {formatDate(log.log_date)}
                       </td>
+
                       <td>
-                        {log.destinationNumber}
+                        {formatTime(log.log_time)}
                       </td>
+
                       <td>
-                        {log.description}
+                        {log.caller || "-"}
                       </td>
-                      <td>{log.officer}</td>
+
+                      <td>
+                        {log.caller_number || "-"}
+                      </td>
+
+                      <td>
+                        {log.destination || "-"}
+                      </td>
+
+                      <td>
+                        {log.destination_number || "-"}
+                      </td>
+
+                      <td>
+                        {log.description || "-"}
+                      </td>
+
+                      <td>
+                        {log.officer_id || "-"}
+                      </td>
+
                     </tr>
+
                   )
                 )
+
               )}
+
             </tbody>
+
           </table>
+
         </div>
+
       </section>
+
     </div>
   );
 }
