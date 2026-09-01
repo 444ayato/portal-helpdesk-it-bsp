@@ -13,10 +13,16 @@ function PhoneInOut() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   const [search, setSearch] = useState("");
+
+  // ============================================================
+  // HELPER TANGGAL
+  // ============================================================
 
   const getToday = () => {
     const date = new Date();
@@ -28,6 +34,10 @@ function PhoneInOut() {
     return `${year}-${month}-${day}`;
   };
 
+  // ============================================================
+  // HELPER JAM
+  // ============================================================
+
   const getCurrentTime = () => {
     const date = new Date();
 
@@ -37,14 +47,26 @@ function PhoneInOut() {
     return `${hours}:${minutes}`;
   };
 
-  const [form, setForm] = useState({
-    type: "incoming",
+  // ============================================================
+  // DEFAULT FORM
+  // ============================================================
+
+  const getDefaultForm = (type = "incoming") => ({
+    type,
     log_date: getToday(),
     log_time: getCurrentTime(),
     name: "",
     number: "",
     description: "",
   });
+
+  // ============================================================
+  // FORM
+  // ============================================================
+
+  const [form, setForm] = useState(
+    getDefaultForm("incoming")
+  );
 
   // ============================================================
   // AMBIL DATA PHONE LOG DARI SUPABASE
@@ -54,41 +76,58 @@ function PhoneInOut() {
     setLoading(true);
     setError("");
 
-    const { data, error } = await supabase
-      .from("phone_logs")
-      .select(
-        `
-          id,
-          log_date,
-          log_time,
-          caller,
-          caller_number,
-          destination,
-          destination_number,
-          description,
-          officer_id,
-          created_at
-        `
-      )
-      .order("log_date", { ascending: false })
-      .order("log_time", { ascending: false });
+    try {
+      const { data, error: fetchError } = await supabase
+        .from("phone_logs")
+        .select(
+          `
+            id,
+            log_date,
+            log_time,
+            caller,
+            caller_number,
+            destination,
+            destination_number,
+            description,
+            officer_id,
+            created_at
+          `
+        )
+        .order("log_date", { ascending: false })
+        .order("log_time", { ascending: false });
 
-    if (error) {
-      console.error("Gagal mengambil data phone logs:", error);
+      if (fetchError) {
+        console.error(
+          "Gagal mengambil data phone logs:",
+          fetchError
+        );
 
-      setError(
-        "Gagal mengambil data telepon dari database. " +
-          error.message
+        setPhoneLogs([]);
+
+        setError(
+          "Gagal mengambil data telepon dari database. " +
+            fetchError.message
+        );
+
+        return;
+      }
+
+      setPhoneLogs(data || []);
+    } catch (err) {
+      console.error(
+        "ERROR FETCH PHONE LOGS:",
+        err
       );
 
       setPhoneLogs([]);
+
+      setError(
+        "Terjadi kesalahan saat mengambil data telepon. " +
+          (err?.message || "")
+      );
+    } finally {
       setLoading(false);
-
-      return;
     }
-
-    setPhoneLogs(data || []);
-    setLoading(false);
   };
 
   // ============================================================
@@ -100,7 +139,7 @@ function PhoneInOut() {
   }, []);
 
   // ============================================================
-  // DATA TELEPON MASUK
+  // TELEPON MASUK
   // ============================================================
 
   const incomingLogs = useMemo(() => {
@@ -112,7 +151,7 @@ function PhoneInOut() {
   }, [phoneLogs]);
 
   // ============================================================
-  // DATA TELEPON KELUAR
+  // TELEPON KELUAR
   // ============================================================
 
   const outgoingLogs = useMemo(() => {
@@ -124,7 +163,7 @@ function PhoneInOut() {
   }, [phoneLogs]);
 
   // ============================================================
-  // FILTER SEARCH
+  // LOG SESUAI TAB
   // ============================================================
 
   const currentLogs =
@@ -132,8 +171,20 @@ function PhoneInOut() {
       ? incomingLogs
       : outgoingLogs;
 
-  const filteredLogs = currentLogs.filter(
-    (phone) => {
+  // ============================================================
+  // SEARCH
+  // ============================================================
+
+  const filteredLogs = useMemo(() => {
+    const keyword = search
+      .trim()
+      .toLowerCase();
+
+    if (!keyword) {
+      return currentLogs;
+    }
+
+    return currentLogs.filter((phone) => {
       const searchableText = [
         phone.log_date,
         phone.log_time,
@@ -147,11 +198,9 @@ function PhoneInOut() {
         .join(" ")
         .toLowerCase();
 
-      return searchableText.includes(
-        search.toLowerCase()
-      );
-    }
-  );
+      return searchableText.includes(keyword);
+    });
+  }, [currentLogs, search]);
 
   // ============================================================
   // HANDLE FORM
@@ -173,16 +222,13 @@ function PhoneInOut() {
   const openAddModal = () => {
     setEditingLog(null);
 
-    setForm({
-      type: tab,
-      log_date: getToday(),
-      log_time: getCurrentTime(),
-      name: "",
-      number: "",
-      description: "",
-    });
+    setForm(
+      getDefaultForm(tab)
+    );
 
     setError("");
+    setSuccess("");
+
     setShowModal(true);
   };
 
@@ -202,11 +248,13 @@ function PhoneInOut() {
         ? "incoming"
         : "outgoing",
 
-      log_date: phone.log_date || "",
+      log_date:
+        phone.log_date || getToday(),
 
-      log_time: phone.log_time
-        ? phone.log_time.substring(0, 5)
-        : "",
+      log_time:
+        phone.log_time
+          ? phone.log_time.substring(0, 5)
+          : getCurrentTime(),
 
       name: isIncoming
         ? phone.caller || ""
@@ -221,6 +269,8 @@ function PhoneInOut() {
     });
 
     setError("");
+    setSuccess("");
+
     setShowModal(true);
   };
 
@@ -229,19 +279,16 @@ function PhoneInOut() {
   // ============================================================
 
   const closeModal = () => {
-    if (saving) return;
+    if (saving) {
+      return;
+    }
 
     setShowModal(false);
     setEditingLog(null);
 
-    setForm({
-      type: tab,
-      log_date: getToday(),
-      log_time: getCurrentTime(),
-      name: "",
-      number: "",
-      description: "",
-    });
+    setForm(
+      getDefaultForm(tab)
+    );
 
     setError("");
   };
@@ -251,15 +298,28 @@ function PhoneInOut() {
   // ============================================================
 
   const handleSubmit = async () => {
+    if (saving) {
+      return;
+    }
+
     setError("");
+    setSuccess("");
+
+    // ----------------------------------------------------------
+    // VALIDASI
+    // ----------------------------------------------------------
 
     if (!form.log_date) {
-      setError("Tanggal wajib diisi.");
+      setError(
+        "Tanggal wajib diisi."
+      );
       return;
     }
 
     if (!form.log_time) {
-      setError("Jam wajib diisi.");
+      setError(
+        "Jam wajib diisi."
+      );
       return;
     }
 
@@ -270,93 +330,196 @@ function PhoneInOut() {
       return;
     }
 
+    // ----------------------------------------------------------
+    // CEK USER LOGIN
+    // ----------------------------------------------------------
+
+    const {
+      data: authData,
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError) {
+      console.error(
+        "Gagal mendapatkan user login:",
+        authError
+      );
+
+      setError(
+        "Tidak dapat membaca user login. " +
+          authError.message
+      );
+
+      return;
+    }
+
+    const currentUser =
+      authData?.user;
+
+    // ----------------------------------------------------------
+    // UNTUK INSERT WAJIB ADA USER LOGIN
+    // ----------------------------------------------------------
+
+    if (
+      !editingLog &&
+      !currentUser?.id
+    ) {
+      setError(
+        "Session login tidak ditemukan. Silakan login kembali."
+      );
+
+      return;
+    }
+
     setSaving(true);
 
-    const payload = {
-      log_date: form.log_date,
-      log_time: form.log_time,
-      caller:
-        form.type === "incoming"
-          ? form.name.trim()
-          : null,
+    try {
+      // --------------------------------------------------------
+      // PAYLOAD
+      // --------------------------------------------------------
 
-      caller_number:
-        form.type === "incoming"
-          ? form.number.trim() || null
-          : null,
+      const payload = {
+        log_date: form.log_date,
 
-      destination:
-        form.type === "outgoing"
-          ? form.name.trim()
-          : null,
+        log_time: form.log_time,
 
-      destination_number:
-        form.type === "outgoing"
-          ? form.number.trim() || null
-          : null,
+        caller:
+          form.type === "incoming"
+            ? form.name.trim()
+            : null,
 
-      description:
-        form.description.trim() || null,
-    };
+        caller_number:
+          form.type === "incoming"
+            ? form.number.trim() || null
+            : null,
 
-    // ==========================================================
-    // UPDATE
-    // ==========================================================
+        destination:
+          form.type === "outgoing"
+            ? form.name.trim()
+            : null,
 
-    if (editingLog) {
-      const { error } = await supabase
-        .from("phone_logs")
-        .update(payload)
-        .eq("id", editingLog.id);
+        destination_number:
+          form.type === "outgoing"
+            ? form.number.trim() || null
+            : null,
 
-      if (error) {
-        console.error(
-          "Gagal mengubah phone log:",
-          error
+        description:
+          form.description.trim() || null,
+      };
+
+      // ========================================================
+      // UPDATE
+      // ========================================================
+
+      if (editingLog) {
+        const {
+          data,
+          error: updateError,
+        } = await supabase
+          .from("phone_logs")
+          .update(payload)
+          .eq("id", editingLog.id)
+          .select()
+          .single();
+
+        if (updateError) {
+          console.error(
+            "Gagal update phone log:",
+            updateError
+          );
+
+          setError(
+            "Gagal mengubah data telepon. " +
+              updateError.message
+          );
+
+          return;
+        }
+
+        console.log(
+          "PHONE LOG BERHASIL DIUPDATE:",
+          data
         );
 
-        setError(
-          "Gagal mengubah data telepon. " +
-            error.message
+        setSuccess(
+          "Data telepon berhasil diperbarui."
         );
-
-        setSaving(false);
-
-        return;
       }
-    }
 
-    // ==========================================================
-    // INSERT
-    // ==========================================================
+      // ========================================================
+      // INSERT
+      // ========================================================
 
-    else {
-      const { error } = await supabase
-        .from("phone_logs")
-        .insert([payload]);
+      else {
+        const insertPayload = {
+          ...payload,
 
-      if (error) {
-        console.error(
-          "Gagal menambah phone log:",
-          error
+          officer_id:
+            currentUser.id,
+        };
+
+        const {
+          data,
+          error: insertError,
+        } = await supabase
+          .from("phone_logs")
+          .insert([insertPayload])
+          .select()
+          .single();
+
+        if (insertError) {
+          console.error(
+            "Gagal menambah phone log:",
+            insertError
+          );
+
+          setError(
+            "Gagal menambah data telepon. " +
+              insertError.message
+          );
+
+          return;
+        }
+
+        console.log(
+          "PHONE LOG BERHASIL DIBUAT:",
+          data
         );
 
-        setError(
-          "Gagal menambah data telepon. " +
-            error.message
+        setSuccess(
+          "Data telepon berhasil disimpan."
         );
-
-        setSaving(false);
-
-        return;
       }
+
+      // --------------------------------------------------------
+      // REFRESH
+      // --------------------------------------------------------
+
+      await fetchPhoneLogs();
+
+      // --------------------------------------------------------
+      // RESET
+      // --------------------------------------------------------
+
+      setForm(
+        getDefaultForm(tab)
+      );
+
+      setEditingLog(null);
+      setShowModal(false);
+    } catch (err) {
+      console.error(
+        "ERROR SIMPAN PHONE LOG:",
+        err
+      );
+
+      setError(
+        "Terjadi kesalahan saat menyimpan data telepon. " +
+          (err?.message || "")
+      );
+    } finally {
+      setSaving(false);
     }
-
-    await fetchPhoneLogs();
-
-    setSaving(false);
-
-    closeModal();
   };
 
   // ============================================================
@@ -364,41 +527,68 @@ function PhoneInOut() {
   // ============================================================
 
   const handleDelete = async (phone) => {
+    if (deleting) {
+      return;
+    }
+
     const name =
       phone.caller ||
       phone.destination ||
       "telepon ini";
 
-    const confirmed = window.confirm(
-      `Apakah kamu yakin ingin menghapus log telepon "${name}"?`
-    );
+    const confirmed =
+      window.confirm(
+        `Apakah kamu yakin ingin menghapus log telepon "${name}"?`
+      );
 
     if (!confirmed) {
       return;
     }
 
     setError("");
+    setSuccess("");
+    setDeleting(true);
 
-    const { error } = await supabase
-      .from("phone_logs")
-      .delete()
-      .eq("id", phone.id);
+    try {
+      const {
+        error: deleteError,
+      } = await supabase
+        .from("phone_logs")
+        .delete()
+        .eq("id", phone.id);
 
-    if (error) {
+      if (deleteError) {
+        console.error(
+          "Gagal menghapus phone log:",
+          deleteError
+        );
+
+        setError(
+          "Gagal menghapus data telepon. " +
+            deleteError.message
+        );
+
+        return;
+      }
+
+      await fetchPhoneLogs();
+
+      setSuccess(
+        "Data telepon berhasil dihapus."
+      );
+    } catch (err) {
       console.error(
-        "Gagal menghapus phone log:",
-        error
+        "ERROR DELETE PHONE LOG:",
+        err
       );
 
       setError(
-        "Gagal menghapus data telepon. " +
-          error.message
+        "Terjadi kesalahan saat menghapus data telepon. " +
+          (err?.message || "")
       );
-
-      return;
+    } finally {
+      setDeleting(false);
     }
-
-    await fetchPhoneLogs();
   };
 
   // ============================================================
@@ -406,38 +596,54 @@ function PhoneInOut() {
   // ============================================================
 
   const exportExcel = () => {
-    const data = filteredLogs.map(
-      (phone, index) => ({
-        No: index + 1,
+    if (filteredLogs.length === 0) {
+      window.alert(
+        "Tidak ada data telepon yang dapat diexport."
+      );
 
-        Tanggal: phone.log_date,
+      return;
+    }
 
-        Jam: phone.log_time
-          ? phone.log_time.substring(0, 5)
-          : "",
+    const data =
+      filteredLogs.map(
+        (phone, index) => ({
+          No: index + 1,
 
-        Jenis:
-          phone.caller
-            ? "Telepon Masuk"
-            : "Telepon Keluar",
+          Tanggal:
+            phone.log_date || "",
 
-        Nama:
-          phone.caller ||
-          phone.destination ||
-          "",
+          Jam:
+            phone.log_time
+              ? phone.log_time.substring(
+                  0,
+                  5
+                )
+              : "",
 
-        "No Telp / Ext":
-          phone.caller_number ||
-          phone.destination_number ||
-          "",
+          Jenis:
+            phone.caller
+              ? "Telepon Masuk"
+              : "Telepon Keluar",
 
-        Keterangan:
-          phone.description || "",
-      })
-    );
+          Nama:
+            phone.caller ||
+            phone.destination ||
+            "",
+
+          "No Telp / Ext":
+            phone.caller_number ||
+            phone.destination_number ||
+            "",
+
+          Keterangan:
+            phone.description || "",
+        })
+      );
 
     const worksheet =
-      XLSX.utils.json_to_sheet(data);
+      XLSX.utils.json_to_sheet(
+        data
+      );
 
     const workbook =
       XLSX.utils.book_new();
@@ -448,9 +654,14 @@ function PhoneInOut() {
       "Phone In Out"
     );
 
+    const filename =
+      tab === "incoming"
+        ? "Data-Telepon-Masuk.xlsx"
+        : "Data-Telepon-Keluar.xlsx";
+
     XLSX.writeFile(
       workbook,
-      "Data-Phone-In-Out.xlsx"
+      filename
     );
   };
 
@@ -460,17 +671,21 @@ function PhoneInOut() {
 
   return (
     <div className="page">
+
       {/* ======================================================
           HEADER
       ====================================================== */}
 
       <div className="page-heading">
+
         <div>
           <div className="eyebrow">
             PHONEBOOK
           </div>
 
-          <h1>📞 Phone In / Out</h1>
+          <h1>
+            📞 Phone In / Out
+          </h1>
 
           <p>
             Pencatatan telepon masuk dan telepon keluar.
@@ -478,10 +693,15 @@ function PhoneInOut() {
         </div>
 
         <div className="action-group">
+
           <button
             type="button"
             className="excel-button"
             onClick={exportExcel}
+            disabled={
+              loading ||
+              filteredLogs.length === 0
+            }
           >
             📊 Export Excel
           </button>
@@ -490,11 +710,24 @@ function PhoneInOut() {
             type="button"
             className="primary-button"
             onClick={openAddModal}
+            disabled={loading}
           >
             + Catat Telepon
           </button>
+
         </div>
+
       </div>
+
+      {/* ======================================================
+          SUCCESS
+      ====================================================== */}
+
+      {success && !showModal && (
+        <div className="login-success">
+          ✅ {success}
+        </div>
+      )}
 
       {/* ======================================================
           ERROR
@@ -511,10 +744,13 @@ function PhoneInOut() {
       ====================================================== */}
 
       <div className="stat-grid small">
+
         <div className="mini-stat incoming">
+
           <span>📥</span>
 
           <div>
+
             <strong>
               {incomingLogs.length}
             </strong>
@@ -522,13 +758,17 @@ function PhoneInOut() {
             <small>
               Telepon Masuk
             </small>
+
           </div>
+
         </div>
 
         <div className="mini-stat outgoing">
+
           <span>📤</span>
 
           <div>
+
             <strong>
               {outgoingLogs.length}
             </strong>
@@ -536,13 +776,17 @@ function PhoneInOut() {
             <small>
               Telepon Keluar
             </small>
+
           </div>
+
         </div>
 
         <div className="mini-stat total">
+
           <span>📞</span>
 
           <div>
+
             <strong>
               {phoneLogs.length}
             </strong>
@@ -550,8 +794,11 @@ function PhoneInOut() {
             <small>
               Total Telepon
             </small>
+
           </div>
+
         </div>
+
       </div>
 
       {/* ======================================================
@@ -559,16 +806,25 @@ function PhoneInOut() {
       ====================================================== */}
 
       <section className="content-card">
+
         <div
           className="search-row"
           style={{
             display: "flex",
             justifyContent: "space-between",
+            alignItems: "center",
             gap: "15px",
             marginBottom: "15px",
+            flexWrap: "wrap",
           }}
         >
+
+          {/* ==================================================
+              TABS
+          ================================================== */}
+
           <div className="tabs">
+
             <button
               type="button"
               className={
@@ -577,8 +833,12 @@ function PhoneInOut() {
                   : ""
               }
               onClick={() => {
+                if (saving) return;
+
                 setTab("incoming");
                 setSearch("");
+                setError("");
+                setSuccess("");
               }}
             >
               📥 Telepon Masuk
@@ -592,34 +852,63 @@ function PhoneInOut() {
                   : ""
               }
               onClick={() => {
+                if (saving) return;
+
                 setTab("outgoing");
                 setSearch("");
+                setError("");
+                setSuccess("");
               }}
             >
               📤 Telepon Keluar
             </button>
+
           </div>
 
+          {/* ==================================================
+              SEARCH
+          ================================================== */}
+
           <div className="search-box">
+
             🔎
 
             <input
+              type="text"
               placeholder="Cari telepon..."
               value={search}
               onChange={(e) =>
                 setSearch(e.target.value)
               }
             />
+
           </div>
+
         </div>
 
+        {/* ====================================================
+            TABLE WRAPPER
+        ==================================================== */}
+
         <div className="table-wrapper">
+
           <table>
+
             <thead>
+
               <tr>
-                <th>No</th>
-                <th>Tanggal</th>
-                <th>Jam</th>
+
+                <th>
+                  No
+                </th>
+
+                <th>
+                  Tanggal
+                </th>
+
+                <th>
+                  Jam
+                </th>
 
                 <th>
                   {tab === "incoming"
@@ -627,51 +916,88 @@ function PhoneInOut() {
                     : "Nama Tujuan"}
                 </th>
 
-                <th>No Telp / Ext</th>
+                <th>
+                  No Telp / Ext
+                </th>
 
                 <th>
                   Keterangan
                 </th>
 
-                <th>Aksi</th>
+                <th>
+                  Aksi
+                </th>
+
               </tr>
+
             </thead>
 
             <tbody>
+
+              {/* =================================================
+                  LOADING
+              ================================================= */}
+
               {loading ? (
+
                 <tr>
+
                   <td
                     colSpan="7"
                     style={{
-                      textAlign: "center",
-                      padding: "30px",
+                      textAlign:
+                        "center",
+                      padding:
+                        "30px",
                     }}
                   >
-                    Memuat data telepon...
+                    ⏳ Memuat data telepon...
                   </td>
+
                 </tr>
+
               ) : filteredLogs.length === 0 ? (
+
+                /* ===============================================
+                   EMPTY
+                =============================================== */
+
                 <tr>
+
                   <td
                     colSpan="7"
                     style={{
-                      textAlign: "center",
-                      padding: "30px",
+                      textAlign:
+                        "center",
+                      padding:
+                        "30px",
                     }}
                   >
                     Tidak ada data telepon.
                   </td>
+
                 </tr>
+
               ) : (
+
+                /* ===============================================
+                   DATA
+                =============================================== */
+
                 filteredLogs.map(
                   (phone, index) => (
-                    <tr key={phone.id}>
+
+                    <tr
+                      key={phone.id}
+                    >
+
                       <td>
                         {index + 1}
                       </td>
 
                       <td>
-                        {phone.log_date}
+                        {phone.log_date ||
+                          "-"}
                       </td>
 
                       <td>
@@ -684,11 +1010,13 @@ function PhoneInOut() {
                       </td>
 
                       <td>
+
                         <strong>
                           {phone.caller ||
                             phone.destination ||
                             "-"}
                         </strong>
+
                       </td>
 
                       <td>
@@ -703,12 +1031,17 @@ function PhoneInOut() {
                       </td>
 
                       <td>
+
                         <div
                           style={{
-                            display: "flex",
+                            display:
+                              "flex",
                             gap: "6px",
+                            flexWrap:
+                              "wrap",
                           }}
                         >
+
                           <button
                             type="button"
                             className="secondary-button"
@@ -716,6 +1049,10 @@ function PhoneInOut() {
                               openEditModal(
                                 phone
                               )
+                            }
+                            disabled={
+                              deleting ||
+                              saving
                             }
                           >
                             ✏️ Edit
@@ -729,18 +1066,34 @@ function PhoneInOut() {
                                 phone
                               )
                             }
+                            disabled={
+                              deleting ||
+                              saving
+                            }
                           >
-                            🗑️ Delete
+                            {deleting
+                              ? "⏳"
+                              : "🗑️"}{" "}
+                            Delete
                           </button>
+
                         </div>
+
                       </td>
+
                     </tr>
+
                   )
                 )
+
               )}
+
             </tbody>
+
           </table>
+
         </div>
+
       </section>
 
       {/* ======================================================
@@ -757,10 +1110,15 @@ function PhoneInOut() {
         onClose={closeModal}
         width="750px"
       >
+
         <div className="form-grid">
-          {/* JENIS */}
+
+          {/* ==================================================
+              JENIS
+          ================================================== */}
 
           <div className="form-group">
+
             <label>
               Jenis Telepon
             </label>
@@ -769,7 +1127,9 @@ function PhoneInOut() {
               name="type"
               value={form.type}
               onChange={handleChange}
+              disabled={saving}
             >
+
               <option value="incoming">
                 Telepon Masuk
               </option>
@@ -777,12 +1137,17 @@ function PhoneInOut() {
               <option value="outgoing">
                 Telepon Keluar
               </option>
+
             </select>
+
           </div>
 
-          {/* TANGGAL */}
+          {/* ==================================================
+              TANGGAL
+          ================================================== */}
 
           <div className="form-group">
+
             <label>
               Tanggal
             </label>
@@ -792,12 +1157,17 @@ function PhoneInOut() {
               name="log_date"
               value={form.log_date}
               onChange={handleChange}
+              disabled={saving}
             />
+
           </div>
 
-          {/* JAM */}
+          {/* ==================================================
+              JAM
+          ================================================== */}
 
           <div className="form-group">
+
             <label>
               Jam
             </label>
@@ -807,12 +1177,17 @@ function PhoneInOut() {
               name="log_time"
               value={form.log_time}
               onChange={handleChange}
+              disabled={saving}
             />
+
           </div>
 
-          {/* NAMA */}
+          {/* ==================================================
+              NAMA
+          ================================================== */}
 
           <div className="form-group">
+
             <label>
               {form.type === "incoming"
                 ? "Nama Penelepon"
@@ -820,6 +1195,7 @@ function PhoneInOut() {
             </label>
 
             <input
+              type="text"
               name="name"
               value={form.name}
               onChange={handleChange}
@@ -828,27 +1204,38 @@ function PhoneInOut() {
                   ? "Nama penelepon"
                   : "Nama tujuan"
               }
+              disabled={saving}
             />
+
           </div>
 
-          {/* NOMOR */}
+          {/* ==================================================
+              NOMOR
+          ================================================== */}
 
           <div className="form-group">
+
             <label>
               No Telp / Ext
             </label>
 
             <input
+              type="text"
               name="number"
               value={form.number}
               onChange={handleChange}
               placeholder="Nomor telepon / extension"
+              disabled={saving}
             />
+
           </div>
 
-          {/* KETERANGAN */}
+          {/* ==================================================
+              KETERANGAN
+          ================================================== */}
 
           <div className="form-group full">
+
             <label>
               Keterangan
             </label>
@@ -859,11 +1246,16 @@ function PhoneInOut() {
               onChange={handleChange}
               placeholder="Keterangan telepon"
               rows="4"
-            ></textarea>
+              disabled={saving}
+            />
+
           </div>
+
         </div>
 
-        {/* ERROR MODAL */}
+        {/* ====================================================
+            ERROR MODAL
+        ==================================================== */}
 
         {error && (
           <div className="login-error">
@@ -871,9 +1263,12 @@ function PhoneInOut() {
           </div>
         )}
 
-        {/* BUTTON */}
+        {/* ====================================================
+            MODAL ACTIONS
+        ==================================================== */}
 
         <div className="modal-actions">
+
           <button
             type="button"
             className="secondary-button"
@@ -895,8 +1290,11 @@ function PhoneInOut() {
               ? "💾 Simpan Perubahan"
               : "💾 Simpan"}
           </button>
+
         </div>
+
       </Modal>
+
     </div>
   );
 }

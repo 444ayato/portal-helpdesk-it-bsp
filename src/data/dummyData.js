@@ -1,5 +1,5 @@
 export const areas = [
-  "Pedada",
+  "Pekanbaru",
   "Jakarta",
   "Zamrud",
 ];
@@ -12,7 +12,7 @@ export const ticketAreas = [
 
 export const priorities = [
   "Low",
-  "Normal",
+  "Medium",
   "High",
   "Critical",
 ];
@@ -166,7 +166,7 @@ export const tickets = [
     department: "Finance",
     area: "Jakarta",
     technician: "Budi Santoso",
-    priority: "Normal",
+    priority: "Medium",
     status: "Assigned",
     createdAt: "2026-08-17 09:15",
   },
@@ -202,7 +202,7 @@ export const tickets = [
     department: "Operasional",
     area: "Jakarta",
     technician: "Budi Santoso",
-    priority: "Normal",
+    priority: "Medium",
     status: "Pending",
     createdAt: "2026-08-13 11:00",
   },

@@ -1,8 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import Modal from "../../components/Modal";
-import { areas } from "../../data/dummyData";
 import { supabase } from "../../lib/supabaseClient";
+
+const EMPTY_FORM = {
+  name: "",
+  badge: "",
+  ext: "",
+  hp: "",
+  email: "",
+  jabatan: "",
+  department: "",
+  area: "",
+};
 
 function Pegawai() {
   const [employees, setEmployees] = useState([]);
@@ -13,18 +23,11 @@ function Pegawai() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
+
   const [error, setError] = useState("");
 
-  const [form, setForm] = useState({
-    name: "",
-    badge: "",
-    ext: "",
-    hp: "",
-    email: "",
-    jabatan: "",
-    department: "",
-    area: "",
-  });
+  const [form, setForm] = useState(EMPTY_FORM);
 
   // ============================================================
   // AMBIL DATA PEGAWAI DARI SUPABASE
@@ -34,26 +37,32 @@ function Pegawai() {
     setLoading(true);
     setError("");
 
-    const { data, error } = await supabase
-      .from("employees")
-      .select(
-        "id, name, badge, ext, hp, email, jabatan, department, area, is_active, created_at, updated_at"
-      )
-      .order("name", { ascending: true });
+    try {
+      const { data, error: fetchError } = await supabase
+        .from("employees")
+        .select(
+          "id, name, badge, ext, hp, email, jabatan, department, area, is_active, created_at, updated_at"
+        )
+        .order("name", { ascending: true });
 
-    if (error) {
-      console.error("Gagal mengambil data pegawai:", error);
-      setError(
-        "Gagal mengambil data pegawai dari database. " +
-          error.message
-      );
+      if (fetchError) {
+        throw fetchError;
+      }
+
+      setEmployees(data || []);
+    } catch (fetchError) {
+      console.error("Gagal mengambil data pegawai:", fetchError);
+
       setEmployees([]);
-      setLoading(false);
-      return;
-    }
 
-    setEmployees(data || []);
-    setLoading(false);
+      setError(
+        `Gagal mengambil data pegawai dari database. ${
+          fetchError?.message || "Terjadi kesalahan."
+        }`
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   // ============================================================
@@ -65,25 +74,44 @@ function Pegawai() {
   }, []);
 
   // ============================================================
-  // SEARCH
+  // FILTER / SEARCH
   // ============================================================
 
-  const filtered = employees.filter((employee) =>
-    Object.values(employee)
-      .join(" ")
-      .toLowerCase()
-      .includes(search.toLowerCase())
-  );
+  const filtered = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+
+    if (!keyword) {
+      return employees;
+    }
+
+    return employees.filter((employee) => {
+      const searchableText = [
+        employee.name,
+        employee.badge,
+        employee.ext,
+        employee.hp,
+        employee.email,
+        employee.jabatan,
+        employee.department,
+        employee.area,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      return searchableText.includes(keyword);
+    });
+  }, [employees, search]);
 
   // ============================================================
   // HANDLE FORM
   // ============================================================
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
+  const handleChange = (event) => {
+    const { name, value } = event.target;
 
-    setForm((prev) => ({
-      ...prev,
+    setForm((previous) => ({
+      ...previous,
       [name]: value,
     }));
   };
@@ -94,18 +122,7 @@ function Pegawai() {
 
   const openAddModal = () => {
     setEditingEmployee(null);
-
-    setForm({
-      name: "",
-      badge: "",
-      ext: "",
-      hp: "",
-      email: "",
-      jabatan: "",
-      department: "",
-      area: areas?.[0] || "",
-    });
-
+    setForm({ ...EMPTY_FORM });
     setError("");
     setShowModal(true);
   };
@@ -133,26 +150,25 @@ function Pegawai() {
   };
 
   // ============================================================
+  // RESET FORM
+  // ============================================================
+
+  const resetForm = () => {
+    setForm({ ...EMPTY_FORM });
+    setEditingEmployee(null);
+  };
+
+  // ============================================================
   // TUTUP MODAL
   // ============================================================
 
   const closeModal = () => {
-    if (saving) return;
+    if (saving) {
+      return;
+    }
 
     setShowModal(false);
-    setEditingEmployee(null);
-
-    setForm({
-      name: "",
-      badge: "",
-      ext: "",
-      hp: "",
-      email: "",
-      jabatan: "",
-      department: "",
-      area: "",
-    });
-
+    resetForm();
     setError("");
   };
 
@@ -163,13 +179,15 @@ function Pegawai() {
   const handleSubmit = async () => {
     setError("");
 
-    // Validasi sederhana
-    if (!form.name.trim()) {
+    const name = form.name.trim();
+    const badge = form.badge.trim();
+
+    if (!name) {
       setError("Nama pegawai wajib diisi.");
       return;
     }
 
-    if (!form.badge.trim()) {
+    if (!badge) {
       setError("Nomor badge wajib diisi.");
       return;
     }
@@ -177,8 +195,8 @@ function Pegawai() {
     setSaving(true);
 
     const payload = {
-      name: form.name.trim(),
-      badge: form.badge.trim(),
+      name,
+      badge,
       ext: form.ext.trim() || null,
       hp: form.hp.trim() || null,
       email: form.email.trim() || null,
@@ -187,65 +205,56 @@ function Pegawai() {
       area: form.area.trim() || null,
     };
 
-    // ==========================================================
-    // EDIT
-    // ==========================================================
+    try {
+      if (editingEmployee) {
+        const { error: updateError } = await supabase
+          .from("employees")
+          .update(payload)
+          .eq("id", editingEmployee.id);
 
-    if (editingEmployee) {
-      const { error } = await supabase
-        .from("employees")
-        .update(payload)
-        .eq("id", editingEmployee.id);
+        if (updateError) {
+          throw updateError;
+        }
+      } else {
+        const { error: insertError } = await supabase
+          .from("employees")
+          .insert(payload);
 
-      if (error) {
-        console.error("Gagal update pegawai:", error);
-
-        setError(
-          "Gagal mengubah data pegawai. " +
-            error.message
-        );
-
-        setSaving(false);
-        return;
+        if (insertError) {
+          throw insertError;
+        }
       }
+
+      await fetchEmployees();
+
+      setShowModal(false);
+      resetForm();
+      setError("");
+    } catch (saveError) {
+      console.error("Gagal menyimpan pegawai:", saveError);
+
+      setError(
+        `Gagal ${
+          editingEmployee ? "mengubah" : "menambahkan"
+        } data pegawai. ${
+          saveError?.message || "Terjadi kesalahan."
+        }`
+      );
+    } finally {
+      setSaving(false);
     }
-
-    // ==========================================================
-    // TAMBAH
-    // ==========================================================
-
-    else {
-      const { error } = await supabase
-        .from("employees")
-        .insert([payload]);
-
-      if (error) {
-        console.error("Gagal menambah pegawai:", error);
-
-        setError(
-          "Gagal menambah data pegawai. " +
-            error.message
-        );
-
-        setSaving(false);
-        return;
-      }
-    }
-
-    // Ambil ulang data terbaru
-    await fetchEmployees();
-
-    setSaving(false);
-    closeModal();
   };
 
   // ============================================================
-  // DELETE PEGAWAI
+  // NONAKTIFKAN PEGAWAI
+  //
+  // Menggunakan is_active agar aman jika pegawai sudah
+  // direferensikan oleh technicians atau tickets.
   // ============================================================
 
   const handleDelete = async (employee) => {
     const confirmed = window.confirm(
-      `Apakah kamu yakin ingin menghapus pegawai "${employee.name}"?`
+      `Apakah kamu yakin ingin menonaktifkan pegawai "${employee.name}"?`
     );
 
     if (!confirmed) {
@@ -253,24 +262,68 @@ function Pegawai() {
     }
 
     setError("");
+    setDeletingId(employee.id);
 
-    const { error } = await supabase
-      .from("employees")
-      .delete()
-      .eq("id", employee.id);
+    try {
+      const { error: deleteError } = await supabase
+        .from("employees")
+        .update({
+          is_active: false,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", employee.id);
 
-    if (error) {
-      console.error("Gagal menghapus pegawai:", error);
+      if (deleteError) {
+        throw deleteError;
+      }
+
+      await fetchEmployees();
+    } catch (deleteError) {
+      console.error("Gagal menonaktifkan pegawai:", deleteError);
 
       setError(
-        "Gagal menghapus data pegawai. " +
-          error.message
+        `Gagal menonaktifkan data pegawai. ${
+          deleteError?.message || "Terjadi kesalahan."
+        }`
       );
-
-      return;
+    } finally {
+      setDeletingId(null);
     }
+  };
 
-    await fetchEmployees();
+  // ============================================================
+  // AKTIFKAN KEMBALI PEGAWAI
+  // ============================================================
+
+  const handleActivate = async (employee) => {
+    setError("");
+    setDeletingId(employee.id);
+
+    try {
+      const { error: activateError } = await supabase
+        .from("employees")
+        .update({
+          is_active: true,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", employee.id);
+
+      if (activateError) {
+        throw activateError;
+      }
+
+      await fetchEmployees();
+    } catch (activateError) {
+      console.error("Gagal mengaktifkan pegawai:", activateError);
+
+      setError(
+        `Gagal mengaktifkan data pegawai. ${
+          activateError?.message || "Terjadi kesalahan."
+        }`
+      );
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   // ============================================================
@@ -278,25 +331,26 @@ function Pegawai() {
   // ============================================================
 
   const exportExcel = () => {
-    const data = filtered.map(
-      (employee, index) => ({
-        No: index + 1,
-        Nama: employee.name,
-        Badge: employee.badge,
-        Ext: employee.ext || "",
-        HP: employee.hp || "",
-        Email: employee.email || "",
-        Jabatan: employee.jabatan || "",
-        Department: employee.department || "",
-        Area: employee.area || "",
-      })
-    );
+    if (filtered.length === 0) {
+      window.alert("Tidak ada data pegawai untuk diekspor.");
+      return;
+    }
 
-    const worksheet =
-      XLSX.utils.json_to_sheet(data);
+    const data = filtered.map((employee, index) => ({
+      No: index + 1,
+      Nama: employee.name || "",
+      Badge: employee.badge || "",
+      Ext: employee.ext || "",
+      HP: employee.hp || "",
+      Email: employee.email || "",
+      Jabatan: employee.jabatan || "",
+      Department: employee.department || "",
+      Area: employee.area || "",
+      Status: employee.is_active ? "Aktif" : "Nonaktif",
+    }));
 
-    const workbook =
-      XLSX.utils.book_new();
+    const worksheet = XLSX.utils.json_to_sheet(data);
+    const workbook = XLSX.utils.book_new();
 
     XLSX.utils.book_append_sheet(
       workbook,
@@ -316,11 +370,13 @@ function Pegawai() {
 
   return (
     <div className="page">
+      {/* ======================================================
+          HEADER
+      ====================================================== */}
+
       <div className="page-heading">
         <div>
-          <div className="eyebrow">
-            PHONEBOOK
-          </div>
+          <div className="eyebrow">PHONEBOOK</div>
 
           <h1>👨‍💼 Pegawai</h1>
 
@@ -334,6 +390,7 @@ function Pegawai() {
             type="button"
             className="excel-button"
             onClick={exportExcel}
+            disabled={loading}
           >
             📊 Export Excel
           </button>
@@ -358,20 +415,29 @@ function Pegawai() {
         </div>
       )}
 
+      {/* ======================================================
+          CONTENT
+      ====================================================== */}
+
       <section className="content-card">
         <div className="search-row">
           <div className="search-box">
             🔎
 
             <input
+              type="search"
               placeholder="Cari nama, badge, jabatan, department, ext atau HP..."
               value={search}
-              onChange={(e) =>
-                setSearch(e.target.value)
+              onChange={(event) =>
+                setSearch(event.target.value)
               }
             />
           </div>
         </div>
+
+        {/* ====================================================
+            TABLE
+        ==================================================== */}
 
         <div className="table-wrapper">
           <table>
@@ -386,6 +452,7 @@ function Pegawai() {
                 <th>Jabatan</th>
                 <th>Department</th>
                 <th>Area</th>
+                <th>Status</th>
                 <th>Aksi</th>
               </tr>
             </thead>
@@ -394,7 +461,7 @@ function Pegawai() {
               {loading ? (
                 <tr>
                   <td
-                    colSpan="10"
+                    colSpan="11"
                     style={{
                       textAlign: "center",
                       padding: "30px",
@@ -406,90 +473,117 @@ function Pegawai() {
               ) : filtered.length === 0 ? (
                 <tr>
                   <td
-                    colSpan="10"
+                    colSpan="11"
                     style={{
                       textAlign: "center",
                       padding: "30px",
                     }}
                   >
-                    Tidak ada data pegawai.
+                    {search
+                      ? "Data pegawai tidak ditemukan."
+                      : "Belum ada data pegawai."}
                   </td>
                 </tr>
               ) : (
-                filtered.map(
-                  (employee, index) => (
-                    <tr key={employee.id}>
-                      <td>{index + 1}</td>
+                filtered.map((employee, index) => (
+                  <tr key={employee.id}>
+                    <td>{index + 1}</td>
 
-                      <td>
-                        <strong>
-                          {employee.name}
-                        </strong>
-                      </td>
+                    <td>
+                      <strong>
+                        {employee.name || "-"}
+                      </strong>
+                    </td>
 
-                      <td>
-                        <span className="code-badge">
-                          {employee.badge}
-                        </span>
-                      </td>
+                    <td>
+                      <span className="code-badge">
+                        {employee.badge || "-"}
+                      </span>
+                    </td>
 
-                      <td>
-                        {employee.ext || "-"}
-                      </td>
+                    <td>{employee.ext || "-"}</td>
 
-                      <td>
-                        {employee.hp || "-"}
-                      </td>
+                    <td>{employee.hp || "-"}</td>
 
-                      <td>
-                        {employee.email || "-"}
-                      </td>
+                    <td>{employee.email || "-"}</td>
 
-                      <td>
-                        {employee.jabatan || "-"}
-                      </td>
+                    <td>{employee.jabatan || "-"}</td>
 
-                      <td>
-                        {employee.department || "-"}
-                      </td>
+                    <td>
+                      {employee.department || "-"}
+                    </td>
 
-                      <td>
-                        <span className="area-badge">
-                          {employee.area || "-"}
-                        </span>
-                      </td>
+                    <td>
+                      <span className="area-badge">
+                        {employee.area || "-"}
+                      </span>
+                    </td>
 
-                      <td>
-                        <div
-                          style={{
-                            display: "flex",
-                            gap: "6px",
-                          }}
+                    <td>
+                      <span
+                        className={`status-pill ${
+                          employee.is_active
+                            ? "success"
+                            : "danger"
+                        }`}
+                      >
+                        {employee.is_active
+                          ? "● Aktif"
+                          : "● Nonaktif"}
+                      </span>
+                    </td>
+
+                    <td>
+                      <div className="table-actions">
+                        <button
+                          type="button"
+                          className="edit-button"
+                          onClick={() =>
+                            openEditModal(employee)
+                          }
+                          title="Edit pegawai"
+                          disabled={
+                            deletingId === employee.id
+                          }
                         >
-                          <button
-                            type="button"
-                            className="secondary-button"
-                            onClick={() =>
-                              openEditModal(employee)
-                            }
-                          >
-                            ✏️ Edit
-                          </button>
+                          ✏️
+                        </button>
 
+                        {employee.is_active ? (
                           <button
                             type="button"
-                            className="secondary-button"
+                            className="delete-button"
                             onClick={() =>
                               handleDelete(employee)
                             }
+                            title="Nonaktifkan pegawai"
+                            disabled={
+                              deletingId === employee.id
+                            }
                           >
-                            🗑️ Delete
+                            {deletingId === employee.id
+                              ? "⏳"
+                              : "🗑️"}
                           </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                )
+                        ) : (
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() =>
+                              handleActivate(employee)
+                            }
+                            title="Aktifkan kembali"
+                            disabled={
+                              deletingId === employee.id
+                            }
+                          >
+                            ↩️ Aktifkan
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
@@ -512,24 +606,26 @@ function Pegawai() {
       >
         <div className="form-grid two-column">
           <div className="form-group">
-            <label>Nama</label>
+            <label>Nama *</label>
 
             <input
               name="name"
               value={form.name}
               onChange={handleChange}
               placeholder="Nama lengkap"
+              disabled={saving}
             />
           </div>
 
           <div className="form-group">
-            <label>Badge</label>
+            <label>Badge *</label>
 
             <input
               name="badge"
               value={form.badge}
               onChange={handleChange}
               placeholder="Nomor badge"
+              disabled={saving}
             />
           </div>
 
@@ -541,6 +637,7 @@ function Pegawai() {
               value={form.ext}
               onChange={handleChange}
               placeholder="Extension"
+              disabled={saving}
             />
           </div>
 
@@ -552,6 +649,7 @@ function Pegawai() {
               value={form.hp}
               onChange={handleChange}
               placeholder="Nomor HP"
+              disabled={saving}
             />
           </div>
 
@@ -564,6 +662,7 @@ function Pegawai() {
               value={form.email}
               onChange={handleChange}
               placeholder="Email"
+              disabled={saving}
             />
           </div>
 
@@ -575,6 +674,7 @@ function Pegawai() {
               value={form.jabatan}
               onChange={handleChange}
               placeholder="Jabatan"
+              disabled={saving}
             />
           </div>
 
@@ -586,31 +686,22 @@ function Pegawai() {
               value={form.department}
               onChange={handleChange}
               placeholder="Department"
+              disabled={saving}
             />
           </div>
 
           <div className="form-group">
             <label>Area</label>
 
-            <select
+            <input
               name="area"
               value={form.area}
               onChange={handleChange}
-            >
-              <option value="">
-                Pilih Area
-              </option>
-
-              {areas?.map((area) => (
-                <option key={area} value={area}>
-                  {area}
-                </option>
-              ))}
-            </select>
+              placeholder="Contoh: Pekanbaru"
+              disabled={saving}
+            />
           </div>
         </div>
-
-        {/* ERROR DI DALAM MODAL */}
 
         {error && (
           <div className="login-error">

@@ -1,29 +1,33 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import Modal from "../../components/Modal";
-import { areas } from "../../data/dummyData";
 import { supabase } from "../../lib/supabaseClient";
+
+const EMPTY_FORM = {
+  name: "",
+  badge: "",
+  ext: "",
+  hp: "",
+  jabatan: "",
+  department: "",
+  area: "",
+};
 
 function Sekretaris() {
   const [secretaries, setSecretaries] = useState([]);
   const [search, setSearch] = useState("");
 
   const [showModal, setShowModal] = useState(false);
-  const [editingSecretary, setEditingSecretary] = useState(null);
+  const [editingSecretary, setEditingSecretary] =
+    useState(null);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
+
   const [error, setError] = useState("");
 
-  const [form, setForm] = useState({
-    name: "",
-    badge: "",
-    ext: "",
-    hp: "",
-    jabatan: "",
-    department: "",
-    area: "",
-  });
+  const [form, setForm] = useState(EMPTY_FORM);
 
   // ============================================================
   // AMBIL DATA SEKRETARIS DARI SUPABASE
@@ -33,31 +37,36 @@ function Sekretaris() {
     setLoading(true);
     setError("");
 
-    const { data, error } = await supabase
-      .from("secretaries")
-      .select(
-        "id, name, badge, ext, hp, jabatan, department, area, is_active, created_at, updated_at"
-      )
-      .order("name", { ascending: true });
+    try {
+      const { data, error: fetchError } =
+        await supabase
+          .from("secretaries")
+          .select(
+            "id, name, badge, ext, hp, jabatan, department, area, is_active, created_at, updated_at"
+          )
+          .order("name", { ascending: true });
 
-    if (error) {
+      if (fetchError) {
+        throw fetchError;
+      }
+
+      setSecretaries(data || []);
+    } catch (fetchError) {
       console.error(
         "Gagal mengambil data sekretaris:",
-        error
-      );
-
-      setError(
-        "Gagal mengambil data sekretaris dari database. " +
-          error.message
+        fetchError
       );
 
       setSecretaries([]);
-      setLoading(false);
-      return;
-    }
 
-    setSecretaries(data || []);
-    setLoading(false);
+      setError(
+        `Gagal mengambil data sekretaris dari database. ${
+          fetchError?.message || "Terjadi kesalahan."
+        }`
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   // ============================================================
@@ -72,22 +81,40 @@ function Sekretaris() {
   // SEARCH
   // ============================================================
 
-  const filtered = secretaries.filter((item) =>
-    Object.values(item)
-      .join(" ")
-      .toLowerCase()
-      .includes(search.toLowerCase())
-  );
+  const filtered = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+
+    if (!keyword) {
+      return secretaries;
+    }
+
+    return secretaries.filter((secretary) => {
+      const searchableText = [
+        secretary.name,
+        secretary.badge,
+        secretary.ext,
+        secretary.hp,
+        secretary.jabatan,
+        secretary.department,
+        secretary.area,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      return searchableText.includes(keyword);
+    });
+  }, [secretaries, search]);
 
   // ============================================================
   // HANDLE FORM
   // ============================================================
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
+  const handleChange = (event) => {
+    const { name, value } = event.target;
 
-    setForm((prev) => ({
-      ...prev,
+    setForm((previous) => ({
+      ...previous,
       [name]: value,
     }));
   };
@@ -98,17 +125,7 @@ function Sekretaris() {
 
   const openAddModal = () => {
     setEditingSecretary(null);
-
-    setForm({
-      name: "",
-      badge: "",
-      ext: "",
-      hp: "",
-      jabatan: "",
-      department: "",
-      area: areas?.[0] || "",
-    });
-
+    setForm({ ...EMPTY_FORM });
     setError("");
     setShowModal(true);
   };
@@ -135,25 +152,25 @@ function Sekretaris() {
   };
 
   // ============================================================
+  // RESET FORM
+  // ============================================================
+
+  const resetForm = () => {
+    setForm({ ...EMPTY_FORM });
+    setEditingSecretary(null);
+  };
+
+  // ============================================================
   // TUTUP MODAL
   // ============================================================
 
   const closeModal = () => {
-    if (saving) return;
+    if (saving) {
+      return;
+    }
 
     setShowModal(false);
-    setEditingSecretary(null);
-
-    setForm({
-      name: "",
-      badge: "",
-      ext: "",
-      hp: "",
-      jabatan: "",
-      department: "",
-      area: "",
-    });
-
+    resetForm();
     setError("");
   };
 
@@ -164,8 +181,9 @@ function Sekretaris() {
   const handleSubmit = async () => {
     setError("");
 
-    // Validasi sederhana
-    if (!form.name.trim()) {
+    const name = form.name.trim();
+
+    if (!name) {
       setError("Nama sekretaris wajib diisi.");
       return;
     }
@@ -173,7 +191,7 @@ function Sekretaris() {
     setSaving(true);
 
     const payload = {
-      name: form.name.trim(),
+      name,
       badge: form.badge.trim() || null,
       ext: form.ext.trim() || null,
       hp: form.hp.trim() || null,
@@ -182,71 +200,61 @@ function Sekretaris() {
       area: form.area.trim() || null,
     };
 
-    // ==========================================================
-    // EDIT
-    // ==========================================================
+    try {
+      if (editingSecretary) {
+        const { error: updateError } =
+          await supabase
+            .from("secretaries")
+            .update(payload)
+            .eq("id", editingSecretary.id);
 
-    if (editingSecretary) {
-      const { error } = await supabase
-        .from("secretaries")
-        .update(payload)
-        .eq("id", editingSecretary.id);
+        if (updateError) {
+          throw updateError;
+        }
+      } else {
+        const { error: insertError } =
+          await supabase
+            .from("secretaries")
+            .insert(payload);
 
-      if (error) {
-        console.error(
-          "Gagal update sekretaris:",
-          error
-        );
-
-        setError(
-          "Gagal mengubah data sekretaris. " +
-            error.message
-        );
-
-        setSaving(false);
-        return;
+        if (insertError) {
+          throw insertError;
+        }
       }
+
+      await fetchSecretaries();
+
+      setShowModal(false);
+      resetForm();
+      setError("");
+    } catch (saveError) {
+      console.error(
+        "Gagal menyimpan sekretaris:",
+        saveError
+      );
+
+      setError(
+        `Gagal ${
+          editingSecretary
+            ? "mengubah"
+            : "menambahkan"
+        } data sekretaris. ${
+          saveError?.message ||
+          "Terjadi kesalahan."
+        }`
+      );
+    } finally {
+      setSaving(false);
     }
-
-    // ==========================================================
-    // TAMBAH
-    // ==========================================================
-
-    else {
-      const { error } = await supabase
-        .from("secretaries")
-        .insert([payload]);
-
-      if (error) {
-        console.error(
-          "Gagal menambah sekretaris:",
-          error
-        );
-
-        setError(
-          "Gagal menambah data sekretaris. " +
-            error.message
-        );
-
-        setSaving(false);
-        return;
-      }
-    }
-
-    // Ambil ulang data terbaru
-    await fetchSecretaries();
-
-    setSaving(false);
-    closeModal();
   };
 
   // ============================================================
-  // DELETE SEKRETARIS
+  // NONAKTIFKAN SEKRETARIS
   // ============================================================
 
   const handleDelete = async (secretary) => {
     const confirmed = window.confirm(
-      `Apakah kamu yakin ingin menghapus sekretaris "${secretary.name}"?`
+      `Apakah kamu yakin ingin menonaktifkan sekretaris "${secretary.name}"?`
     );
 
     if (!confirmed) {
@@ -254,27 +262,80 @@ function Sekretaris() {
     }
 
     setError("");
+    setDeletingId(secretary.id);
 
-    const { error } = await supabase
-      .from("secretaries")
-      .delete()
-      .eq("id", secretary.id);
+    try {
+      const { error: deleteError } =
+        await supabase
+          .from("secretaries")
+          .update({
+            is_active: false,
+            updated_at:
+              new Date().toISOString(),
+          })
+          .eq("id", secretary.id);
 
-    if (error) {
+      if (deleteError) {
+        throw deleteError;
+      }
+
+      await fetchSecretaries();
+    } catch (deleteError) {
       console.error(
-        "Gagal menghapus sekretaris:",
-        error
+        "Gagal menonaktifkan sekretaris:",
+        deleteError
       );
 
       setError(
-        "Gagal menghapus data sekretaris. " +
-          error.message
+        `Gagal menonaktifkan data sekretaris. ${
+          deleteError?.message ||
+          "Terjadi kesalahan."
+        }`
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  // ============================================================
+  // AKTIFKAN KEMBALI SEKRETARIS
+  // ============================================================
+
+  const handleActivate = async (secretary) => {
+    setError("");
+    setDeletingId(secretary.id);
+
+    try {
+      const { error: activateError } =
+        await supabase
+          .from("secretaries")
+          .update({
+            is_active: true,
+            updated_at:
+              new Date().toISOString(),
+          })
+          .eq("id", secretary.id);
+
+      if (activateError) {
+        throw activateError;
+      }
+
+      await fetchSecretaries();
+    } catch (activateError) {
+      console.error(
+        "Gagal mengaktifkan sekretaris:",
+        activateError
       );
 
-      return;
+      setError(
+        `Gagal mengaktifkan data sekretaris. ${
+          activateError?.message ||
+          "Terjadi kesalahan."
+        }`
+      );
+    } finally {
+      setDeletingId(null);
     }
-
-    await fetchSecretaries();
   };
 
   // ============================================================
@@ -282,16 +343,27 @@ function Sekretaris() {
   // ============================================================
 
   const exportExcel = () => {
+    if (filtered.length === 0) {
+      window.alert(
+        "Tidak ada data sekretaris untuk diekspor."
+      );
+      return;
+    }
+
     const data = filtered.map(
-      (item, index) => ({
+      (secretary, index) => ({
         No: index + 1,
-        Nama: item.name,
-        Badge: item.badge || "",
-        Ext: item.ext || "",
-        HP: item.hp || "",
-        Jabatan: item.jabatan || "",
-        Department: item.department || "",
-        Area: item.area || "",
+        Nama: secretary.name || "",
+        Badge: secretary.badge || "",
+        Ext: secretary.ext || "",
+        HP: secretary.hp || "",
+        Jabatan: secretary.jabatan || "",
+        Department:
+          secretary.department || "",
+        Area: secretary.area || "",
+        Status: secretary.is_active
+          ? "Aktif"
+          : "Nonaktif",
       })
     );
 
@@ -319,6 +391,10 @@ function Sekretaris() {
 
   return (
     <div className="page">
+      {/* ======================================================
+          HEADER
+      ====================================================== */}
+
       <div className="page-heading">
         <div>
           <div className="eyebrow">
@@ -337,6 +413,7 @@ function Sekretaris() {
             type="button"
             className="excel-button"
             onClick={exportExcel}
+            disabled={loading}
           >
             📊 Export Excel
           </button>
@@ -361,18 +438,29 @@ function Sekretaris() {
         </div>
       )}
 
-      <section className="content-card">
-        <div className="search-box">
-          🔎
+      {/* ======================================================
+          CONTENT
+      ====================================================== */}
 
-          <input
-            placeholder="Cari nama, badge, jabatan, department, ext atau HP..."
-            value={search}
-            onChange={(e) =>
-              setSearch(e.target.value)
-            }
-          />
+      <section className="content-card">
+        <div className="search-row">
+          <div className="search-box">
+            🔎
+
+            <input
+              type="search"
+              placeholder="Cari nama, badge, jabatan, department, ext atau HP..."
+              value={search}
+              onChange={(event) =>
+                setSearch(event.target.value)
+              }
+            />
+          </div>
         </div>
+
+        {/* ====================================================
+            TABLE
+        ==================================================== */}
 
         <div className="table-wrapper">
           <table>
@@ -380,11 +468,13 @@ function Sekretaris() {
               <tr>
                 <th>No</th>
                 <th>Nama</th>
+                <th>Badge</th>
                 <th>Ext</th>
                 <th>HP</th>
                 <th>Jabatan</th>
                 <th>Department</th>
                 <th>Area</th>
+                <th>Status</th>
                 <th>Aksi</th>
               </tr>
             </thead>
@@ -393,58 +483,96 @@ function Sekretaris() {
               {loading ? (
                 <tr>
                   <td
-                    colSpan="8"
+                    colSpan="10"
                     style={{
-                      textAlign: "center",
+                      textAlign:
+                        "center",
                       padding: "30px",
                     }}
                   >
                     Memuat data sekretaris...
                   </td>
                 </tr>
-              ) : filtered.length === 0 ? (
+              ) : filtered.length ===
+                0 ? (
                 <tr>
                   <td
-                    colSpan="8"
+                    colSpan="10"
                     style={{
-                      textAlign: "center",
+                      textAlign:
+                        "center",
                       padding: "30px",
                     }}
                   >
-                    Tidak ada data sekretaris.
+                    {search
+                      ? "Data sekretaris tidak ditemukan."
+                      : "Belum ada data sekretaris."}
                   </td>
                 </tr>
               ) : (
                 filtered.map(
-                  (item, index) => (
-                    <tr key={item.id}>
-                      <td>{index + 1}</td>
+                  (secretary, index) => (
+                    <tr
+                      key={
+                        secretary.id
+                      }
+                    >
+                      <td>
+                        {index + 1}
+                      </td>
 
                       <td>
                         <strong>
-                          {item.name}
+                          {secretary.name ||
+                            "-"}
                         </strong>
                       </td>
 
                       <td>
-                        {item.ext || "-"}
+                        <span className="code-badge">
+                          {secretary.badge ||
+                            "-"}
+                        </span>
                       </td>
 
                       <td>
-                        {item.hp || "-"}
+                        {secretary.ext ||
+                          "-"}
                       </td>
 
                       <td>
-                        {item.jabatan || "-"}
+                        {secretary.hp ||
+                          "-"}
                       </td>
 
                       <td>
-                        {item.department || "-"}
+                        {secretary.jabatan ||
+                          "-"}
+                      </td>
+
+                      <td>
+                        {secretary.department ||
+                          "-"}
                       </td>
 
                       <td>
                         <span className="area-badge">
-                          {item.area || "-"}
+                          {secretary.area ||
+                            "-"}
+                        </span>
+                      </td>
+
+                      <td>
+                        <span
+                          className={`status-pill ${
+                            secretary.is_active
+                              ? "success"
+                              : "danger"
+                          }`}
+                        >
+                          {secretary.is_active
+                            ? "● Aktif"
+                            : "● Nonaktif"}
                         </span>
                       </td>
 
@@ -454,23 +582,57 @@ function Sekretaris() {
                             type="button"
                             className="edit-button"
                             onClick={() =>
-                              openEditModal(item)
+                              openEditModal(
+                                secretary
+                              )
                             }
                             title="Edit sekretaris"
+                            disabled={
+                              deletingId ===
+                              secretary.id
+                            }
                           >
                             ✏️
                           </button>
 
-                          <button
-                            type="button"
-                            className="delete-button"
-                            onClick={() =>
-                              handleDelete(item)
-                            }
-                            title="Hapus sekretaris"
-                          >
-                            🗑️
-                          </button>
+                          {secretary.is_active ? (
+                            <button
+                              type="button"
+                              className="delete-button"
+                              onClick={() =>
+                                handleDelete(
+                                  secretary
+                                )
+                              }
+                              title="Nonaktifkan sekretaris"
+                              disabled={
+                                deletingId ===
+                                secretary.id
+                              }
+                            >
+                              {deletingId ===
+                              secretary.id
+                                ? "⏳"
+                                : "🗑️"}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              onClick={() =>
+                                handleActivate(
+                                  secretary
+                                )
+                              }
+                              title="Aktifkan kembali"
+                              disabled={
+                                deletingId ===
+                                secretary.id
+                              }
+                            >
+                              ↩️ Aktifkan
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -483,7 +645,7 @@ function Sekretaris() {
       </section>
 
       {/* ======================================================
-          MODAL TAMBAH / EDIT SEKRETARIS
+          MODAL
       ====================================================== */}
 
       <Modal
@@ -498,13 +660,14 @@ function Sekretaris() {
       >
         <div className="form-grid two-column">
           <div className="form-group">
-            <label>Nama</label>
+            <label>Nama *</label>
 
             <input
               name="name"
               value={form.name}
               onChange={handleChange}
               placeholder="Nama lengkap"
+              disabled={saving}
             />
           </div>
 
@@ -516,6 +679,7 @@ function Sekretaris() {
               value={form.badge}
               onChange={handleChange}
               placeholder="Nomor badge"
+              disabled={saving}
             />
           </div>
 
@@ -527,6 +691,7 @@ function Sekretaris() {
               value={form.ext}
               onChange={handleChange}
               placeholder="Extension"
+              disabled={saving}
             />
           </div>
 
@@ -538,6 +703,7 @@ function Sekretaris() {
               value={form.hp}
               onChange={handleChange}
               placeholder="Nomor HP"
+              disabled={saving}
             />
           </div>
 
@@ -549,6 +715,7 @@ function Sekretaris() {
               value={form.jabatan}
               onChange={handleChange}
               placeholder="Jabatan"
+              disabled={saving}
             />
           </div>
 
@@ -560,34 +727,22 @@ function Sekretaris() {
               value={form.department}
               onChange={handleChange}
               placeholder="Department"
+              disabled={saving}
             />
           </div>
 
           <div className="form-group">
             <label>Area</label>
 
-            <select
+            <input
               name="area"
               value={form.area}
               onChange={handleChange}
-            >
-              <option value="">
-                Pilih Area
-              </option>
-
-              {areas?.map((area) => (
-                <option
-                  key={area}
-                  value={area}
-                >
-                  {area}
-                </option>
-              ))}
-            </select>
+              placeholder="Contoh: Pekanbaru"
+              disabled={saving}
+            />
           </div>
         </div>
-
-        {/* ERROR DI DALAM MODAL */}
 
         {error && (
           <div className="login-error">
@@ -615,7 +770,7 @@ function Sekretaris() {
               ? "⏳ Menyimpan..."
               : editingSecretary
               ? "💾 Simpan Perubahan"
-              : "💾 Simpan"}
+              : "💾 Simpan Sekretaris"}
           </button>
         </div>
       </Modal>
