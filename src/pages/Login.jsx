@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { supabase } from "../lib/supabaseClient";
+import logoBsp from "../assets/logo bsp.png";
+import logoMigas from "../assets/logo migas.png";
 
 function Login({ onLogin }) {
   const [username, setUsername] = useState("");
@@ -10,47 +12,36 @@ function Login({ onLogin }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-
     setError("");
 
-    if (!username || !password) {
-      setError("Username dan password wajib diisi.");
+    const email = username.trim();
+
+    if (!email || !password) {
+      setError("Email dan password wajib diisi.");
       return;
     }
 
     setLoading(true);
 
     try {
-      /*
-       * Untuk tahap awal:
-       * input Username digunakan sebagai EMAIL.
-       *
-       * Contoh:
-       * username: admin@bsp.co.id
-       * password: ********
-       */
-
-      const { data, error } =
+      const { data, error: authError } =
         await supabase.auth.signInWithPassword({
-          email: username.trim(),
+          email,
           password,
         });
 
-      if (error) {
-        console.error("Login Supabase error:", error);
+      if (authError) {
+        console.error(
+          "Login Supabase error:",
+          authError
+        );
 
-        if (
-          error.message === "Invalid login credentials"
-        ) {
-          setError(
-            "Email atau password salah."
-          );
-        } else {
-          setError(
-            error.message ||
-              "Login gagal. Silakan coba lagi."
-          );
-        }
+        setError(
+          authError.message ===
+            "Invalid login credentials"
+            ? "Email atau password salah."
+            : "Login gagal. Silakan coba lagi."
+        );
 
         return;
       }
@@ -59,16 +50,18 @@ function Login({ onLogin }) {
         setError(
           "Login gagal. Data pengguna tidak ditemukan."
         );
+
         return;
       }
 
-      /*
-       * Login berhasil
-       */
       setError("");
+
       onLogin(data.user);
     } catch (err) {
-      console.error("Login error:", err);
+      console.error(
+        "Login error:",
+        err
+      );
 
       setError(
         "Terjadi kesalahan saat menghubungkan ke server."
@@ -80,13 +73,17 @@ function Login({ onLogin }) {
 
   return (
     <div className="login-page">
+
       <div className="login-background-shape shape-one"></div>
+
       <div className="login-background-shape shape-two"></div>
 
       <div className="login-card">
+
         <div className="login-logo-area">
+
           <img
-            src="/src/assets/logo bsp.png"
+            src={logoBsp}
             alt="Logo BSP"
             className="login-logo"
           />
@@ -94,47 +91,76 @@ function Login({ onLogin }) {
           <div className="logo-divider"></div>
 
           <img
-            src="/src/assets/logo migas.png"
+            src={logoMigas}
             alt="Logo Migas"
             className="login-logo"
           />
+
         </div>
 
         <div className="login-heading">
-          <span className="login-icon">🎫</span>
 
-          <h1>IT Helpdesk Portal</h1>
+          <span className="login-icon">
+            🎫
+          </span>
 
-          <p>PT Bumi Siak Pusako</p>
+          <h1>
+            IT Helpdesk Portal
+          </h1>
+
+          <p>
+            PT Bumi Siak Pusako
+          </p>
+
         </div>
 
         <form onSubmit={handleSubmit}>
+
           <div className="form-group">
-            <label>Username</label>
+
+            <label htmlFor="login-email">
+              Email
+            </label>
 
             <div className="input-with-icon">
-              <span>👤</span>
+
+              <span>
+                👤
+              </span>
 
               <input
+                id="login-email"
                 type="email"
                 placeholder="Masukkan email"
                 value={username}
                 onChange={(e) =>
-                  setUsername(e.target.value)
+                  setUsername(
+                    e.target.value
+                  )
                 }
                 disabled={loading}
                 autoComplete="username"
+                autoFocus
               />
+
             </div>
+
           </div>
 
           <div className="form-group">
-            <label>Password</label>
+
+            <label htmlFor="login-password">
+              Password
+            </label>
 
             <div className="input-with-icon">
-              <span>🔐</span>
+
+              <span>
+                🔐
+              </span>
 
               <input
+                id="login-password"
                 type={
                   showPassword
                     ? "text"
@@ -143,7 +169,9 @@ function Login({ onLogin }) {
                 placeholder="Masukkan password"
                 value={password}
                 onChange={(e) =>
-                  setPassword(e.target.value)
+                  setPassword(
+                    e.target.value
+                  )
                 }
                 disabled={loading}
                 autoComplete="current-password"
@@ -154,16 +182,24 @@ function Login({ onLogin }) {
                 className="show-password"
                 onClick={() =>
                   setShowPassword(
-                    !showPassword
+                    (value) =>
+                      !value
                   )
                 }
                 disabled={loading}
+                aria-label={
+                  showPassword
+                    ? "Sembunyikan password"
+                    : "Tampilkan password"
+                }
               >
                 {showPassword
                   ? "🙈"
                   : "👁️"}
               </button>
+
             </div>
+
           </div>
 
           {error && (
@@ -181,19 +217,28 @@ function Login({ onLogin }) {
               ? "Memproses..."
               : "Masuk ke Portal"}
 
-            {!loading && <span>→</span>}
+            {!loading && (
+              <span>
+                →
+              </span>
+            )}
           </button>
+
         </form>
 
         <div className="demo-account">
-          <strong>Login menggunakan akun terdaftar</strong>
+          <strong>
+            Gunakan akun yang telah terdaftar
+          </strong>
         </div>
 
         <div className="login-footer">
           Copyright © 2026 Portal Helpdesk IT
           Bumi Siak Pusako
         </div>
+
       </div>
+
     </div>
   );
 }

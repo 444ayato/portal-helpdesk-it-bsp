@@ -1,27 +1,75 @@
-# Logs
-logs
+# ==========================================
+# DEPENDENCIES
+# ==========================================
+
+node_modules/
+.pnpm-store/
+.yarn/
+.yarn-cache/
+
+# ==========================================
+# BUILD
+# ==========================================
+
+dist/
+dist-ssr/
+.vite/
+
+# ==========================================
+# ENVIRONMENT / SECRETS
+# ==========================================
+
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# ==========================================
+# LOGS
+# ==========================================
+
+logs/
 *.log
+
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
+# ==========================================
+# EDITORS
+# ==========================================
 
-# Editor directories and files
 .vscode/*
 !.vscode/extensions.json
-.idea
-.DS_Store
+
+.idea/
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
-.env
-.env.local
-.env.*.local
+
+# ==========================================
+# OS
+# ==========================================
+
+.DS_Store
+Thumbs.db
+
+# ==========================================
+# TEMPORARY FILES
+# ==========================================
+
+*.tmp
+*.temp
+*.bak
+*.backup
+
+# ==========================================
+# TEST / COVERAGE
+# ==========================================
+
+coverage/
+.nyc_output/

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import logoBsp from "../assets/logo bsp.png";
+import logoMigas from "../assets/logo migas.png";
 
 function Sidebar({
   currentPage,
@@ -14,10 +16,6 @@ function Sidebar({
 
   const isAdmin =
     userRole === "admin";
-
-  // ==========================================
-  // MENU ITEM
-  // ==========================================
 
   const menuItem = (
     id,
@@ -48,21 +46,17 @@ function Sidebar({
   return (
     <aside className="sidebar">
 
-      {/* ======================================
-          BRAND
-      ====================================== */}
-
       <div className="sidebar-brand">
 
         <div className="brand-logos">
 
           <img
-            src="/src/assets/logo bsp.png"
+            src={logoBsp}
             alt="BSP"
           />
 
           <img
-            src="/src/assets/logo migas.png"
+            src={logoMigas}
             alt="Migas"
           />
 
@@ -82,11 +76,6 @@ function Sidebar({
 
       </div>
 
-
-      {/* ======================================
-          USER / ROLE INFO
-      ====================================== */}
-
       <div
         style={{
           padding: "12px 16px",
@@ -102,6 +91,8 @@ function Sidebar({
           style={{
             fontWeight: "600",
             marginBottom: "4px",
+            overflowWrap:
+              "anywhere",
           }}
         >
           {currentUser?.email ||
@@ -122,21 +113,11 @@ function Sidebar({
 
       </div>
 
-
-      {/* ======================================
-          MENU
-      ====================================== */}
-
       <div className="sidebar-menu">
 
         <div className="menu-section-title">
           MENU UTAMA
         </div>
-
-
-        {/* ====================================
-            DASHBOARD
-        ==================================== */}
 
         {menuItem(
           "dashboard",
@@ -144,27 +125,30 @@ function Sidebar({
           "Dashboard"
         )}
 
-
-        {/* ====================================
-            PHONEBOOK
-        ==================================== */}
-
         <button
           type="button"
           className={`sidebar-item ${
-            currentPage.includes("phone") ||
+            currentPage.includes(
+              "phone"
+            ) ||
             [
               "pegawai",
               "sekretaris",
               "emergency",
-            ].includes(currentPage)
+            ].includes(
+              currentPage
+            )
               ? "parent-active"
               : ""
           }`}
           onClick={() =>
             setPhoneOpen(
-              !phoneOpen
+              (value) =>
+                !value
             )
+          }
+          aria-expanded={
+            phoneOpen
           }
         >
 
@@ -183,7 +167,6 @@ function Sidebar({
           </span>
 
         </button>
-
 
         {phoneOpen && (
           <div className="submenu">
@@ -221,26 +204,33 @@ function Sidebar({
           </div>
         )}
 
-
-        {/* ====================================
-            TICKETING
-        ==================================== */}
-
         <button
           type="button"
           className={`sidebar-item ${
-            currentPage.includes("tiket") ||
-            currentPage.includes("ticket") ||
-            currentPage === "petugas" ||
-            currentPage === "inbox" ||
-            currentPage === "laporan-tiket"
+            currentPage.includes(
+              "tiket"
+            ) ||
+            currentPage.includes(
+              "ticket"
+            ) ||
+            [
+              "petugas",
+              "inbox",
+              "laporan-tiket",
+            ].includes(
+              currentPage
+            )
               ? "parent-active"
               : ""
           }`}
           onClick={() =>
             setTicketOpen(
-              !ticketOpen
+              (value) =>
+                !value
             )
+          }
+          aria-expanded={
+            ticketOpen
           }
         >
 
@@ -259,7 +249,6 @@ function Sidebar({
           </span>
 
         </button>
-
 
         {ticketOpen && (
           <div className="submenu">
@@ -297,11 +286,6 @@ function Sidebar({
           </div>
         )}
 
-
-        {/* ====================================
-            ADMINISTRATOR
-        ==================================== */}
-
         {isAdmin && (
           <>
             <div
@@ -322,11 +306,6 @@ function Sidebar({
         )}
 
       </div>
-
-
-      {/* ======================================
-          SIDEBAR BOTTOM
-      ====================================== */}
 
       <div className="sidebar-bottom">
 

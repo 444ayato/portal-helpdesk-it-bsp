@@ -47,8 +47,6 @@ function SemuaTiket() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -73,10 +71,10 @@ function SemuaTiket() {
     const index = getStatusIndex(currentStatus);
 
     if (index < 0) {
-      return STATUS_FLOW;
+      return [];
     }
 
-    return STATUS_FLOW.slice(index);
+    return STATUS_FLOW.slice(index, index + 2);
   };
 
   const isTechnicianRequired = (status) => {
@@ -167,8 +165,7 @@ function SemuaTiket() {
       );
 
       setError(
-        "Gagal mengambil data tiket dari database. " +
-          error.message
+        "Gagal mengambil data tiket dari database. Silakan coba lagi."
       );
 
       setTickets([]);
@@ -206,8 +203,7 @@ function SemuaTiket() {
       );
 
       setError(
-        "Gagal mengambil data pegawai. " +
-          error.message
+        "Gagal mengambil data pegawai. Silakan coba lagi."
       );
 
       setEmployees([]);
@@ -251,8 +247,7 @@ function SemuaTiket() {
       );
 
       setError(
-        "Gagal mengambil data teknisi. " +
-          error.message
+        "Gagal mengambil data teknisi. Silakan coba lagi."
       );
 
       setTechnicians([]);
@@ -486,60 +481,6 @@ function SemuaTiket() {
     setError("");
   };
 
-  // ============================================================
-  // GENERATE CODE
-  // ============================================================
-
-  const generateTicketCode = () => {
-    const now = new Date();
-
-    const year = now.getFullYear();
-
-    const month = String(
-      now.getMonth() + 1
-    ).padStart(2, "0");
-
-    const day = String(
-      now.getDate()
-    ).padStart(2, "0");
-
-    const datePrefix =
-      `${year}${month}${day}`;
-
-    const todayTickets =
-      tickets.filter((ticket) => {
-        if (!ticket.created_at) {
-          return false;
-        }
-
-        const date =
-          new Date(ticket.created_at);
-
-        if (
-          Number.isNaN(date.getTime())
-        ) {
-          return false;
-        }
-
-        const ticketDate =
-          `${date.getFullYear()}${String(
-            date.getMonth() + 1
-          ).padStart(2, "0")}${String(
-            date.getDate()
-          ).padStart(2, "0")}`;
-
-        return ticketDate === datePrefix;
-      });
-
-    const number =
-      todayTickets.length + 1;
-
-    return (
-      `TKT-${datePrefix}-${String(
-        number
-      ).padStart(3, "0")}`
-    );
-  };
 
   // ============================================================
   // REPORTER CHANGE
@@ -763,9 +704,8 @@ function SemuaTiket() {
     if (!editingTicket) {
       setForm((prev) => ({
         ...prev,
-        status: newStatus,
+        status: "Pending",
       }));
-
       setError("");
       return;
     }
@@ -1054,6 +994,14 @@ function SemuaTiket() {
     }
 
     // ==========================================================
+    // TIKET BARU SELALU DIMULAI DARI PENDING
+    // ==========================================================
+    if (!editingTicket && form.status !== "Pending") {
+      setError("Tiket baru harus dimulai dari status Pending.");
+      return;
+    }
+
+    // ==========================================================
     // CARI TEKNISI
     // ==========================================================
 
@@ -1096,8 +1044,7 @@ function SemuaTiket() {
       );
 
       setError(
-        "Tidak dapat membaca user login. " +
-          authError.message
+        "Tidak dapat membaca sesi login. Silakan login kembali."
       );
 
       return;
@@ -1182,11 +1129,6 @@ function SemuaTiket() {
           null,
       };
 
-      console.log(
-        "PAYLOAD TIKET:",
-        payload
-      );
-
       // ========================================================
       // UPDATE
       // ========================================================
@@ -1201,11 +1143,6 @@ function SemuaTiket() {
                 new Date().toISOString()
               : null,
         };
-
-        console.log(
-          "UPDATE TICKET:",
-          updatePayload
-        );
 
         const {
           data,
@@ -1224,17 +1161,11 @@ function SemuaTiket() {
           );
 
           setError(
-            "Gagal mengubah tiket. " +
-              updateError.message
+            "Gagal mengubah tiket. Silakan coba lagi."
           );
 
           return;
         }
-
-        console.log(
-          "TIKET BERHASIL DIUPDATE:",
-          data
-        );
 
         // Trigger database akan otomatis
         // membuat record ticket_logs.
@@ -1251,13 +1182,8 @@ function SemuaTiket() {
       // ========================================================
 
       else {
-        const code =
-          generateTicketCode();
-
         const insertPayload = {
           ...payload,
-
-          code,
 
           created_at:
             new Date().toISOString(),
@@ -1270,11 +1196,6 @@ function SemuaTiket() {
           created_by:
             currentUser.id,
         };
-
-        console.log(
-          "INSERT TICKET:",
-          insertPayload
-        );
 
         const {
           data,
@@ -1294,17 +1215,11 @@ function SemuaTiket() {
           );
 
           setError(
-            "Gagal menambah tiket. " +
-              insertError.message
+            "Gagal menambah tiket. Silakan coba lagi."
           );
 
           return;
         }
-
-        console.log(
-          "TIKET BERHASIL DIBUAT:",
-          data
-        );
 
         // Trigger database:
         //
@@ -1353,94 +1268,10 @@ function SemuaTiket() {
       );
 
       setError(
-        "Terjadi kesalahan saat menyimpan tiket. " +
-          (err?.message || "")
+        "Terjadi kesalahan saat menyimpan tiket. Silakan coba lagi."
       );
     } finally {
       setSaving(false);
-    }
-  };
-
-  // ============================================================
-  // DELETE
-  // ============================================================
-
-  const handleDelete = async (
-    ticket
-  ) => {
-    if (deleting) {
-      return;
-    }
-
-    if (
-      ticket.status === "Close"
-    ) {
-      const confirmed =
-        window.confirm(
-          `Tiket ${ticket.code} sudah Close.\n\nApakah kamu benar-benar yakin ingin menghapus tiket ini?`
-        );
-
-      if (!confirmed) {
-        return;
-      }
-    } else {
-      const confirmed =
-        window.confirm(
-          `Apakah kamu yakin ingin menghapus tiket "${ticket.code}"?`
-        );
-
-      if (!confirmed) {
-        return;
-      }
-    }
-
-    setError("");
-    setSuccess("");
-    setDeleting(true);
-
-    try {
-      const {
-        error: deleteError,
-      } = await supabase
-        .from("tickets")
-        .delete()
-        .eq("id", ticket.id);
-
-      if (deleteError) {
-        console.error(
-          "Gagal menghapus tiket:",
-          deleteError
-        );
-
-        setError(
-          "Gagal menghapus tiket. " +
-            deleteError.message
-        );
-
-        return;
-      }
-
-      await Promise.all([
-        fetchTickets(),
-        fetchTechnicians(),
-      ]);
-
-      setSuccess(
-        `Tiket ${ticket.code} berhasil dihapus.`
-      );
-
-    } catch (err) {
-      console.error(
-        "ERROR DELETE:",
-        err
-      );
-
-      setError(
-        "Terjadi kesalahan saat menghapus tiket. " +
-          (err?.message || "")
-      );
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -1759,22 +1590,6 @@ function SemuaTiket() {
                               ✏️
                             </button>
 
-                            <button
-                              type="button"
-                              className="delete-button"
-                              title="Hapus"
-                              disabled={
-                                deleting
-                              }
-                              onClick={() =>
-                                handleDelete(
-                                  ticket
-                                )
-                              }
-                            >
-                              🗑️
-                            </button>
-
                           </div>
 
                         </td>
@@ -2084,10 +1899,7 @@ function SemuaTiket() {
               onChange={
                 handleStatusChange
               }
-              disabled={
-                editingTicket?.status ===
-                "Close"
-              }
+              disabled={!editingTicket || editingTicket.status === "Close"}
             >
 
               {!editingTicket ? (
@@ -2133,6 +1945,12 @@ function SemuaTiket() {
               )}
 
             </select>
+
+            {!editingTicket && (
+              <small style={{ display: "block", marginTop: "6px", color: "#666" }}>
+                Tiket baru selalu dimulai dari status Pending.
+              </small>
+            )}
 
             {editingTicket && (
               <small
