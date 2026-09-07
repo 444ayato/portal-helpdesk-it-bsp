@@ -187,10 +187,6 @@ function Login({ onLogin }) {
 
         <div className="demo-account">
           <strong>Login menggunakan akun terdaftar</strong>
-          <span>
-            Gunakan email dan password akun
-            Supabase Auth.
-          </span>
         </div>
 
         <div className="login-footer">

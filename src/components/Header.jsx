@@ -1,40 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { supabase } from "../lib/supabaseClient";
 
 /*
 |--------------------------------------------------------------------------
-| DATA NOTIFIKASI SEMENTARA
+| KONFIGURASI NOTIFIKASI
 |--------------------------------------------------------------------------
-|
-| Nanti data ini bisa diambil dari database.
-|
 */
 
-const notificationData = [
-  {
-    id: 1,
-    type: "urgent",
-    icon: "🚨",
-    title: "Tiket perlu segera ditutup",
-    message:
-      "TKT-2026-0015 sudah lebih dari 3 hari dan masih belum berstatus Close.",
-    technician: "Andi Saputra",
-    age: "4 hari",
-    ticketCode: "TKT-2026-0015",
-  },
+const WARNING_AGE_DAYS = 3;
+const URGENT_AGE_DAYS = 4;
 
-  {
-    id: 2,
-    type: "warning",
-    icon: "⚠️",
-    title: "Tiket hampir melewati batas",
-    message:
-      "TKT-2026-0012 sudah berjalan selama 3 hari dan perlu segera ditindaklanjuti.",
-    technician: "Budi Santoso",
-    age: "3 hari",
-    ticketCode: "TKT-2026-0012",
-  },
+const NEW_TICKET_HOURS = 24;
+
+const ACTIVE_STATUSES = [
+  "Pending",
+  "Open",
+  "Assigned",
+  "Progress",
 ];
-
 
 /*
 |--------------------------------------------------------------------------
@@ -60,8 +43,51 @@ function Header({
   const [
     notifications,
     setNotifications,
-  ] = useState(notificationData);
+  ] = useState([]);
 
+  const [
+    loadingNotifications,
+    setLoadingNotifications,
+  ] = useState(false);
+
+  const [
+    notificationError,
+    setNotificationError,
+  ] = useState("");
+
+  /*
+  |--------------------------------------------------------------------------
+  | READ NOTIFICATIONS
+  |--------------------------------------------------------------------------
+  |
+  | ID notifikasi yang sudah dibaca disimpan di localStorage.
+  |
+  */
+
+  const [
+    readNotificationIds,
+    setReadNotificationIds,
+  ] = useState(() => {
+    try {
+      const saved =
+        localStorage.getItem(
+          "helpdesk_read_notifications"
+        );
+
+      if (!saved) {
+        return [];
+      }
+
+      const parsed =
+        JSON.parse(saved);
+
+      return Array.isArray(parsed)
+        ? parsed
+        : [];
+    } catch {
+      return [];
+    }
+  });
 
   /*
   |--------------------------------------------------------------------------
@@ -72,24 +98,814 @@ function Header({
   const notificationRef =
     useRef(null);
 
+  /*
+  |--------------------------------------------------------------------------
+  | HELPER
+  |--------------------------------------------------------------------------
+  */
+
+  const getAgeInDays = (
+    createdAt
+  ) => {
+    if (!createdAt) {
+      return 0;
+    }
+
+    const created =
+      new Date(createdAt);
+
+    if (
+      Number.isNaN(
+        created.getTime()
+      )
+    ) {
+      return 0;
+    }
+
+    const now =
+      new Date();
+
+    return Math.max(
+      0,
+      Math.floor(
+        (
+          now.getTime() -
+          created.getTime()
+        ) /
+          (1000 * 60 * 60 * 24)
+      )
+    );
+  };
 
   /*
   |--------------------------------------------------------------------------
-  | CLOSE DROPDOWN WHEN CLICK OUTSIDE
+  | AGE IN HOURS
+  |--------------------------------------------------------------------------
+  */
+
+  const getAgeInHours = (
+    createdAt
+  ) => {
+    if (!createdAt) {
+      return 0;
+    }
+
+    const created =
+      new Date(createdAt);
+
+    if (
+      Number.isNaN(
+        created.getTime()
+      )
+    ) {
+      return 0;
+    }
+
+    const now =
+      new Date();
+
+    return Math.max(
+      0,
+      (
+        now.getTime() -
+        created.getTime()
+      ) /
+        (1000 * 60 * 60)
+    );
+  };
+
+  /*
+  |--------------------------------------------------------------------------
+  | FORMAT AGE
+  |--------------------------------------------------------------------------
+  */
+
+  const formatAge = (
+    createdAt
+  ) => {
+    if (!createdAt) {
+      return "-";
+    }
+
+    const hours =
+      getAgeInHours(
+        createdAt
+      );
+
+    if (hours < 1) {
+      return "Baru saja";
+    }
+
+    if (hours < 24) {
+      return `${Math.floor(
+        hours
+      )} jam`;
+    }
+
+    const days =
+      Math.floor(
+        hours / 24
+      );
+
+    if (days === 1) {
+      return "1 hari";
+    }
+
+    return `${days} hari`;
+  };
+
+  /*
+  |--------------------------------------------------------------------------
+  | PRIORITY LABEL
+  |--------------------------------------------------------------------------
+  */
+
+  const getPriorityLabel = (
+    priority
+  ) => {
+    if (!priority) {
+      return "";
+    }
+
+    return String(
+      priority
+    ).toUpperCase();
+  };
+
+  /*
+  |--------------------------------------------------------------------------
+  | TECHNICIAN NAME
+  |--------------------------------------------------------------------------
+  */
+
+  const getTechnicianName = (
+    ticket,
+    technicians
+  ) => {
+    if (
+      !ticket?.technician_id
+    ) {
+      return "Belum ditugaskan";
+    }
+
+    const technician =
+      technicians.find(
+        (item) =>
+          String(
+            item.id
+          ) ===
+          String(
+            ticket.technician_id
+          )
+      );
+
+    return (
+      technician?.employees
+        ?.name ||
+      "Teknisi tidak ditemukan"
+    );
+  };
+
+  /*
+  |--------------------------------------------------------------------------
+  | CREATE NOTIFICATION
+  |--------------------------------------------------------------------------
+  */
+
+  const createNotification = ({
+    ticket,
+    technicians,
+    type,
+    icon,
+    title,
+    message,
+    eventKey,
+  }) => {
+    const technicianName =
+      getTechnicianName(
+        ticket,
+        technicians
+      );
+
+    const ageDays =
+      getAgeInDays(
+        ticket.created_at
+      );
+
+    /*
+    |--------------------------------------------------------------------------
+    | ID HARUS STABIL
+    |--------------------------------------------------------------------------
+    |
+    | updated_at digunakan supaya ketika tiket berubah,
+    | notifikasi event lama dapat dianggap event baru.
+    |
+    */
+
+    const notificationId =
+      [
+        ticket.id,
+        eventKey,
+        ticket.updated_at ||
+          ticket.created_at ||
+          "",
+      ].join("-");
+
+    return {
+      id: notificationId,
+
+      ticketId:
+        ticket.id,
+
+      ticketCode:
+        ticket.code,
+
+      title,
+
+      message,
+
+      type,
+
+      icon,
+
+      technician:
+        technicianName,
+
+      age:
+        formatAge(
+          ticket.created_at
+        ),
+
+      ageDays,
+
+      status:
+        ticket.status,
+
+      priority:
+        ticket.priority,
+
+      eventKey,
+
+      createdAt:
+        ticket.created_at,
+
+      updatedAt:
+        ticket.updated_at,
+    };
+  };
+
+  /*
+  |--------------------------------------------------------------------------
+  | BUILD NOTIFICATIONS
+  |--------------------------------------------------------------------------
+  */
+
+  const buildNotifications = (
+    tickets,
+    technicians
+  ) => {
+    const result = [];
+
+    const now =
+      new Date();
+
+    tickets.forEach(
+      (ticket) => {
+        if (!ticket) {
+          return;
+        }
+
+        const status =
+          ticket.status;
+
+        const ageDays =
+          getAgeInDays(
+            ticket.created_at
+          );
+
+        const ageHours =
+          getAgeInHours(
+            ticket.created_at
+          );
+
+        /*
+        |--------------------------------------------------------------------------
+        | CLOSE
+        |--------------------------------------------------------------------------
+        |
+        | Tiket Close tidak perlu masuk notifikasi aktif.
+        |
+        */
+
+        if (
+          status === "Close"
+        ) {
+          return;
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 1. TIKET BARU
+        |--------------------------------------------------------------------------
+        */
+
+        if (
+          ageHours <=
+            NEW_TICKET_HOURS &&
+          ageHours >= 0
+        ) {
+          result.push(
+            createNotification({
+              ticket,
+              technicians,
+
+              type: "info",
+
+              icon: "🆕",
+
+              title:
+                "Tiket baru masuk",
+
+              message:
+                `${ticket.code} baru dibuat dan perlu segera diperiksa.`,
+
+              eventKey:
+                "new-ticket",
+            })
+          );
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 2. BELUM ADA TEKNISI
+        |--------------------------------------------------------------------------
+        |
+        | Pending/Open tanpa teknisi perlu perhatian.
+        |
+        */
+
+        if (
+          [
+            "Pending",
+            "Open",
+          ].includes(
+            status
+          ) &&
+          !ticket.technician_id
+        ) {
+          result.push(
+            createNotification({
+              ticket,
+              technicians,
+
+              type: "warning",
+
+              icon: "👨‍💻",
+
+              title:
+                "Tiket belum memiliki teknisi",
+
+              message:
+                `${ticket.code} masih berstatus ${status} dan belum memiliki teknisi yang ditugaskan.`,
+
+              eventKey:
+                "unassigned",
+            })
+          );
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 3. TEKNISI DITUGASKAN
+        |--------------------------------------------------------------------------
+        */
+
+        if (
+          status ===
+            "Assigned" &&
+          ticket.technician_id
+        ) {
+          const technicianName =
+            getTechnicianName(
+              ticket,
+              technicians
+            );
+
+          result.push(
+            createNotification({
+              ticket,
+              technicians,
+
+              type: "info",
+
+              icon: "👨‍💻",
+
+              title:
+                "Teknisi ditugaskan",
+
+              message:
+                `${ticket.code} telah ditugaskan kepada ${technicianName}.`,
+
+              eventKey:
+                "assigned",
+            })
+          );
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 4. STATUS PROGRESS
+        |--------------------------------------------------------------------------
+        */
+
+        if (
+          status ===
+          "Progress"
+        ) {
+          result.push(
+            createNotification({
+              ticket,
+              technicians,
+
+              type: "info",
+
+              icon: "⚙️",
+
+              title:
+                "Tiket sedang dikerjakan",
+
+              message:
+                `${ticket.code} sedang dalam proses penanganan oleh teknisi.`,
+
+              eventKey:
+                "progress",
+            })
+          );
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 5. STATUS DONE
+        |--------------------------------------------------------------------------
+        */
+
+        if (
+          status ===
+          "Done"
+        ) {
+          result.push(
+            createNotification({
+              ticket,
+              technicians,
+
+              type: "success",
+
+              icon: "✅",
+
+              title:
+                "Tiket selesai ditangani",
+
+              message:
+                `${ticket.code} telah berstatus Done dan menunggu proses penutupan.`,
+
+              eventKey:
+                "done",
+            })
+          );
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 6. WARNING SLA
+        |--------------------------------------------------------------------------
+        */
+
+        if (
+          ACTIVE_STATUSES.includes(
+            status
+          ) &&
+          ageDays >=
+            WARNING_AGE_DAYS &&
+          ageDays <
+            URGENT_AGE_DAYS
+        ) {
+          result.push(
+            createNotification({
+              ticket,
+              technicians,
+
+              type: "warning",
+
+              icon: "⚠️",
+
+              title:
+                "Tiket mendekati batas SLA",
+
+              message:
+                `${ticket.code} sudah berjalan ${ageDays} hari dan perlu segera ditindaklanjuti.`,
+
+              eventKey:
+                "sla-warning",
+            })
+          );
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | 7. URGENT SLA
+        |--------------------------------------------------------------------------
+        */
+
+        if (
+          ACTIVE_STATUSES.includes(
+            status
+          ) &&
+          ageDays >=
+            URGENT_AGE_DAYS
+        ) {
+          result.push(
+            createNotification({
+              ticket,
+              technicians,
+
+              type: "urgent",
+
+              icon: "🚨",
+
+              title:
+                "Tiket melewati batas SLA",
+
+              message:
+                `${ticket.code} sudah berumur ${ageDays} hari dan masih berstatus ${status}. Segera ditindaklanjuti.`,
+
+              eventKey:
+                "sla-urgent",
+            })
+          );
+        }
+      }
+    );
+
+    /*
+    |--------------------------------------------------------------------------
+    | PRIORITAS NOTIFIKASI
+    |--------------------------------------------------------------------------
+    */
+
+    const priorityOrder = {
+      urgent: 1,
+      warning: 2,
+      info: 3,
+      success: 4,
+    };
+
+    result.sort(
+      (a, b) => {
+        const priorityDifference =
+          (
+            priorityOrder[
+              a.type
+            ] || 99
+          ) -
+          (
+            priorityOrder[
+              b.type
+            ] || 99
+          );
+
+        if (
+          priorityDifference !==
+          0
+        ) {
+          return priorityDifference;
+        }
+
+        return (
+          b.ageDays -
+          a.ageDays
+        );
+      }
+    );
+
+    /*
+    |--------------------------------------------------------------------------
+    | BATASI AGAR DROPDOWN TIDAK TERLALU PANJANG
+    |--------------------------------------------------------------------------
+    */
+
+    return result.slice(
+      0,
+      50
+    );
+  };
+
+  /*
+  |--------------------------------------------------------------------------
+  | FETCH NOTIFICATIONS
+  |--------------------------------------------------------------------------
+  */
+
+  const fetchNotifications =
+    async () => {
+      setLoadingNotifications(
+        true
+      );
+
+      setNotificationError(
+        ""
+      );
+
+      try {
+        /*
+        |--------------------------------------------------------------------------
+        | FETCH TICKETS
+        |--------------------------------------------------------------------------
+        */
+
+        const {
+          data: tickets,
+          error:
+            ticketError,
+        } = await supabase
+          .from("tickets")
+          .select(`
+            id,
+            code,
+            title,
+            technician_id,
+            priority,
+            status,
+            created_at,
+            updated_at
+          `)
+          .order(
+            "created_at",
+            {
+              ascending:
+                false,
+            }
+          );
+
+        if (ticketError) {
+          throw ticketError;
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | FETCH TECHNICIANS
+        |--------------------------------------------------------------------------
+        */
+
+        const {
+          data: technicians,
+          error:
+            technicianError,
+        } = await supabase
+          .from("technicians")
+          .select(`
+            id,
+            employee_id,
+            is_active,
+            employees (
+              id,
+              name,
+              badge
+            )
+          `)
+          .eq(
+            "is_active",
+            true
+          );
+
+        if (
+          technicianError
+        ) {
+          throw technicianError;
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | BUILD
+        |--------------------------------------------------------------------------
+        */
+
+        const generated =
+          buildNotifications(
+            tickets || [],
+            technicians || []
+          );
+
+        setNotifications(
+          generated
+        );
+      } catch (error) {
+        console.error(
+          "Gagal mengambil notifikasi:",
+          error
+        );
+
+        setNotificationError(
+          error?.message ||
+            "Gagal memuat notifikasi."
+        );
+
+        setNotifications(
+          []
+        );
+      } finally {
+        setLoadingNotifications(
+          false
+        );
+      }
+    };
+
+  /*
+  |--------------------------------------------------------------------------
+  | INITIAL LOAD
   |--------------------------------------------------------------------------
   */
 
   useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (
-        notificationRef.current &&
-        !notificationRef.current.contains(
-          event.target
-        )
-      ) {
-        setShowNotifications(false);
-      }
+    fetchNotifications();
+  }, []);
+
+  /*
+  |--------------------------------------------------------------------------
+  | REFRESH UMUR TIKET
+  |--------------------------------------------------------------------------
+  |
+  | Setiap 1 menit.
+  |
+  */
+
+  useEffect(() => {
+    const interval =
+      setInterval(
+        () => {
+          fetchNotifications();
+        },
+        60 * 1000
+      );
+
+    return () => {
+      clearInterval(
+        interval
+      );
     };
+  }, []);
+
+  /*
+  |--------------------------------------------------------------------------
+  | SUPABASE REALTIME
+  |--------------------------------------------------------------------------
+  */
+
+  useEffect(() => {
+    const channel =
+      supabase
+        .channel(
+          "header-ticket-notifications"
+        )
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "tickets",
+          },
+          () => {
+            fetchNotifications();
+          }
+        )
+        .subscribe();
+
+    return () => {
+      supabase.removeChannel(
+        channel
+      );
+    };
+  }, []);
+
+  /*
+  |--------------------------------------------------------------------------
+  | CLICK OUTSIDE
+  |--------------------------------------------------------------------------
+  */
+
+  useEffect(() => {
+    const handleClickOutside =
+      (event) => {
+        if (
+          notificationRef.current &&
+          !notificationRef.current.contains(
+            event.target
+          )
+        ) {
+          setShowNotifications(
+            false
+          );
+        }
+      };
 
     document.addEventListener(
       "mousedown",
@@ -104,47 +920,130 @@ function Header({
     };
   }, []);
 
+  /*
+  |--------------------------------------------------------------------------
+  | SAVE READ NOTIFICATIONS
+  |--------------------------------------------------------------------------
+  */
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "helpdesk_read_notifications",
+        JSON.stringify(
+          readNotificationIds
+        )
+      );
+    } catch {
+      // Tidak perlu menghentikan aplikasi.
+    }
+  }, [
+    readNotificationIds,
+  ]);
 
   /*
   |--------------------------------------------------------------------------
-  | NOTIFICATION COUNT
+  | CLEAN OLD READ IDS
   |--------------------------------------------------------------------------
   */
+
+  useEffect(() => {
+    const currentIds =
+      notifications.map(
+        (notification) =>
+          notification.id
+      );
+
+    setReadNotificationIds(
+      (previous) =>
+        previous.filter(
+          (id) =>
+            currentIds.includes(
+              id
+            )
+        )
+    );
+  }, [
+    notifications,
+  ]);
+
+  /*
+  |--------------------------------------------------------------------------
+  | UNREAD NOTIFICATIONS
+  |--------------------------------------------------------------------------
+  */
+
+  const unreadNotifications =
+    useMemo(() => {
+      return notifications.filter(
+        (notification) =>
+          !readNotificationIds.includes(
+            notification.id
+          )
+      );
+    }, [
+      notifications,
+      readNotificationIds,
+    ]);
 
   const unreadCount =
-    notifications.length;
-
+    unreadNotifications.length;
 
   /*
   |--------------------------------------------------------------------------
-  | OPEN NOTIFICATION
+  | NOTIFICATION TYPE COUNT
   |--------------------------------------------------------------------------
   */
 
-  const handleNotificationClick = (
-    notification
-  ) => {
-    console.log(
-      "Membuka tiket:",
-      notification.ticketCode
-    );
+  const urgentCount =
+    notifications.filter(
+      (item) =>
+        item.type ===
+        "urgent"
+    ).length;
 
-    /*
-    | Tutup dropdown
-    */
+  const warningCount =
+    notifications.filter(
+      (item) =>
+        item.type ===
+        "warning"
+    ).length;
 
-    setShowNotifications(false);
+  /*
+  |--------------------------------------------------------------------------
+  | CLICK NOTIFICATION
+  |--------------------------------------------------------------------------
+  */
 
+  const handleNotificationClick =
+    (notification) => {
+      setReadNotificationIds(
+        (previous) => {
+          if (
+            previous.includes(
+              notification.id
+            )
+          ) {
+            return previous;
+          }
 
-    /*
-    | Pindah ke halaman Semua Tiket
-    */
+          return [
+            ...previous,
+            notification.id,
+          ];
+        }
+      );
 
-    if (onNavigate) {
-      onNavigate("semua-tiket");
-    }
-  };
+      setShowNotifications(
+        false
+      );
 
+      if (onNavigate) {
+        onNavigate(
+          "semua-tiket"
+        );
+      }
+    };
 
   /*
   |--------------------------------------------------------------------------
@@ -152,10 +1051,15 @@ function Header({
   |--------------------------------------------------------------------------
   */
 
-  const handleMarkAllRead = () => {
-    setNotifications([]);
-  };
-
+  const handleMarkAllRead =
+    () => {
+      setReadNotificationIds(
+        notifications.map(
+          (notification) =>
+            notification.id
+        )
+      );
+    };
 
   /*
   |--------------------------------------------------------------------------
@@ -163,14 +1067,18 @@ function Header({
   |--------------------------------------------------------------------------
   */
 
-  const handleViewAllTickets = () => {
-    setShowNotifications(false);
+  const handleViewAllTickets =
+    () => {
+      setShowNotifications(
+        false
+      );
 
-    if (onNavigate) {
-      onNavigate("semua-tiket");
-    }
-  };
-
+      if (onNavigate) {
+        onNavigate(
+          "semua-tiket"
+        );
+      }
+    };
 
   /*
   |--------------------------------------------------------------------------
@@ -209,13 +1117,11 @@ function Header({
 
       </div>
 
-
       {/* =====================================================
           RIGHT
       ===================================================== */}
 
       <div className="header-right">
-
 
         {/* =================================================
             NOTIFICATION
@@ -223,7 +1129,9 @@ function Header({
 
         <div
           className="notification-wrapper"
-          ref={notificationRef}
+          ref={
+            notificationRef
+          }
         >
 
           {/* BUTTON */}
@@ -234,13 +1142,18 @@ function Header({
               showNotifications
                 ? "notification-active"
                 : ""
+            } ${
+              unreadCount >
+              0
+                ? "has-notification"
+                : ""
             }`}
-            onClick={() => {
+            onClick={() =>
               setShowNotifications(
                 (previous) =>
                   !previous
-              );
-            }}
+              )
+            }
             aria-label="Notifikasi"
             aria-expanded={
               showNotifications
@@ -252,33 +1165,28 @@ function Header({
               🔔
             </span>
 
-
-            {/* BADGE */}
-
-            {unreadCount > 0 && (
-
+            {unreadCount >
+              0 && (
               <span className="notification-badge">
-                {unreadCount > 9
-                  ? "9+"
+                {unreadCount >
+                99
+                  ? "99+"
                   : unreadCount}
               </span>
-
             )}
 
           </button>
-
 
           {/* =================================================
               DROPDOWN
           ================================================= */}
 
           {showNotifications && (
-
             <div className="notification-dropdown">
 
-              {/* ================================
-                  DROPDOWN HEADER
-              ================================= */}
+              {/* =================================================
+                  HEADER
+              ================================================= */}
 
               <div className="notification-dropdown-header">
 
@@ -289,18 +1197,20 @@ function Header({
                   </h3>
 
                   <p>
-                    {unreadCount > 0
-                      ? `${unreadCount} notifikasi perlu diperhatikan`
-                      : "Tidak ada notifikasi baru"}
+
+                    {loadingNotifications
+                      ? "Memeriksa tiket..."
+                      : unreadCount >
+                        0
+                      ? `${unreadCount} notifikasi belum dibaca`
+                      : "Semua notifikasi sudah dibaca"}
+
                   </p>
 
                 </div>
 
-
-                {/* MARK READ */}
-
-                {unreadCount > 0 && (
-
+                {unreadCount >
+                  0 && (
                   <button
                     type="button"
                     className="mark-read-button"
@@ -310,20 +1220,90 @@ function Header({
                   >
                     ✓ Tandai dibaca
                   </button>
-
                 )}
 
               </div>
 
+              {/* =================================================
+                  SUMMARY MINI
+              ================================================= */}
 
-              {/* ================================
-                  NOTIFICATION LIST
-              ================================= */}
+              {!loadingNotifications &&
+                notifications.length >
+                  0 && (
+                  <div className="notification-mini-summary">
+
+                    <span className="notification-mini-total">
+                      🔔{" "}
+                      {
+                        notifications.length
+                      }
+                    </span>
+
+                    {urgentCount >
+                      0 && (
+                      <span className="notification-mini-urgent">
+                        🚨{" "}
+                        {
+                          urgentCount
+                        }{" "}
+                        urgent
+                      </span>
+                    )}
+
+                    {warningCount >
+                      0 && (
+                      <span className="notification-mini-warning">
+                        ⚠️{" "}
+                        {
+                          warningCount
+                        }{" "}
+                        warning
+                      </span>
+                    )}
+
+                  </div>
+                )}
+
+              {/* =================================================
+                  ERROR
+              ================================================= */}
+
+              {notificationError && (
+                <div className="notification-error">
+                  ⚠️{" "}
+                  {
+                    notificationError
+                  }
+                </div>
+              )}
+
+              {/* =================================================
+                  LIST
+              ================================================= */}
 
               <div className="notification-list">
 
-                {notifications.length === 0 ? (
+                {loadingNotifications ? (
+                  <div className="notification-empty">
 
+                    <div className="notification-empty-icon">
+                      ⏳
+                    </div>
+
+                    <h4>
+                      Memuat notifikasi
+                    </h4>
+
+                    <p>
+                      Sedang memeriksa
+                      kondisi tiket
+                      terbaru.
+                    </p>
+
+                  </div>
+                ) : notifications.length ===
+                  0 ? (
                   <div className="notification-empty">
 
                     <div className="notification-empty-icon">
@@ -335,101 +1315,136 @@ function Header({
                     </h4>
 
                     <p>
-                      Tidak ada tiket yang
-                      membutuhkan perhatian
-                      khusus saat ini.
+                      Tidak ada tiket
+                      yang membutuhkan
+                      perhatian khusus
+                      saat ini.
                     </p>
 
                   </div>
-
                 ) : (
-
                   notifications.map(
-                    (notification) => (
-
-                      <button
-                        type="button"
-                        key={
+                    (
+                      notification
+                    ) => {
+                      const isRead =
+                        readNotificationIds.includes(
                           notification.id
-                        }
-                        className={`notification-item ${notification.type}`}
-                        onClick={() =>
-                          handleNotificationClick(
-                            notification
-                          )
-                        }
-                      >
+                        );
 
-                        {/* ICON */}
-
-                        <div className="notification-item-icon">
-                          {
-                            notification.icon
+                      return (
+                        <button
+                          type="button"
+                          key={
+                            notification.id
                           }
-                        </div>
+                          className={`notification-item ${
+                            notification.type
+                          } ${
+                            isRead
+                              ? "read"
+                              : "unread"
+                          }`}
+                          onClick={() =>
+                            handleNotificationClick(
+                              notification
+                            )
+                          }
+                        >
 
+                          {/* ICON */}
 
-                        {/* CONTENT */}
-
-                        <div className="notification-item-content">
-
-                          <div className="notification-item-top">
-
-                            <strong>
-                              {
-                                notification.title
-                              }
-                            </strong>
-
-                            <span className="notification-age">
-                              {
-                                notification.age
-                              }
-                            </span>
-
-                          </div>
-
-
-                          <p>
+                          <div className="notification-item-icon">
                             {
-                              notification.message
+                              notification.icon
                             }
-                          </p>
+                          </div>
 
+                          {/* CONTENT */}
 
-                          <div className="notification-item-footer">
+                          <div className="notification-item-content">
 
-                            <span>
-                              👨‍💻{" "}
+                            <div className="notification-item-top">
+
+                              <strong>
+                                {
+                                  notification.title
+                                }
+                              </strong>
+
+                              <span className="notification-age">
+                                {
+                                  notification.age
+                                }
+                              </span>
+
+                            </div>
+
+                            <p>
                               {
-                                notification.technician
+                                notification.message
                               }
-                            </span>
+                            </p>
 
-                            <span>
-                              🎫{" "}
-                              {
-                                notification.ticketCode
-                              }
-                            </span>
+                            <div className="notification-item-footer">
+
+                              <span>
+                                👨‍💻{" "}
+                                {
+                                  notification.technician
+                                }
+                              </span>
+
+                              <span>
+                                🎫{" "}
+                                {
+                                  notification.ticketCode
+                                }
+                              </span>
+
+                            </div>
+
+                            <div className="notification-item-meta">
+
+                              {notification.status && (
+                                <span>
+                                  Status:{" "}
+                                  <strong>
+                                    {
+                                      notification.status
+                                    }
+                                  </strong>
+                                </span>
+                              )}
+
+                              {notification.priority && (
+                                <span>
+                                  Prioritas:{" "}
+                                  <strong>
+                                    {
+                                      getPriorityLabel(
+                                        notification.priority
+                                      )
+                                    }
+                                  </strong>
+                                </span>
+                              )}
+
+                            </div>
 
                           </div>
 
-                        </div>
-
-                      </button>
-
-                    )
+                        </button>
+                      );
+                    }
                   )
-
                 )}
 
               </div>
 
-
-              {/* ================================
+              {/* =================================================
                   FOOTER
-              ================================= */}
+              ================================================= */}
 
               <div className="notification-dropdown-footer">
 
@@ -453,11 +1468,9 @@ function Header({
               </div>
 
             </div>
-
           )}
 
         </div>
-
 
         {/* =================================================
             USER
@@ -483,7 +1496,6 @@ function Header({
 
         </div>
 
-
         {/* =================================================
             LOGOUT
         ================================================= */}
@@ -491,7 +1503,9 @@ function Header({
         <button
           type="button"
           className="logout-button"
-          onClick={onLogout}
+          onClick={
+            onLogout
+          }
           title="Logout"
         >
 
@@ -510,6 +1524,5 @@ function Header({
     </header>
   );
 }
-
 
 export default Header;

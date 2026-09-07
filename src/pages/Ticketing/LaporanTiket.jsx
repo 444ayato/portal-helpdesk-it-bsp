@@ -1,97 +1,63 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
 import { supabase } from "../../lib/supabaseClient";
 
 function LaporanTiket() {
+  // =========================================================
+  // STATE
+  // =========================================================
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  const [sendError, setSendError] = useState("");
+  const [sendSuccess, setSendSuccess] = useState("");
 
+  // Filter
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [status, setStatus] = useState("Semua Status");
-  const [technician, setTechnician] =
-    useState("Semua Teknisi");
-  const [priority, setPriority] =
-    useState("Semua Prioritas");
-  const [department, setDepartment] =
-    useState("Semua Department");
+  const [technician, setTechnician] = useState("Semua Teknisi");
+  const [priority, setPriority] = useState("Semua Prioritas");
+  const [department, setDepartment] = useState("Semua Department");
 
+  // Email
+  const [recipientEmail, setRecipientEmail] = useState("");
   const [copied, setCopied] = useState(false);
+  const [sendingEmail, setSendingEmail] = useState(false);
 
-  /*
-   * =========================================================
-   * AMBIL DATA TICKET DARI SUPABASE
-   * =========================================================
-   */
-  useEffect(() => {
-    let mounted = true;
+  // Last refresh
+  const [lastUpdated, setLastUpdated] = useState(null);
 
-    const fetchTickets = async () => {
-      try {
-        setLoading(true);
-        setErrorMessage("");
+  // =========================================================
+  // CONSTANT
+  // =========================================================
+  // Gmail Web menggunakan URL compose untuk membuka draft email.
+  // Jika laporan terlalu panjang untuk URL browser, gunakan Copy Email.
+  const MAX_GMAIL_URL_LENGTH = 12000;
 
-        const { data, error } = await supabase
-          .from("tickets")
-          .select(`
-            id,
-            code,
-            title,
-            reporter,
-            reporter_employee_id,
-            department,
-            area,
-            technician_id,
-            priority,
-            status,
-            description,
-            created_at,
-            updated_at,
-            closed_at
-          `)
-          .order("created_at", {
-            ascending: false,
-          });
+  const GMAIL_COMPOSE_URL =
+    "https://mail.google.com/mail/?view=cm&fs=1";
 
-        if (error) {
-          throw error;
-        }
+  // =========================================================
+  // NORMALIZE
+  // =========================================================
+  const normalize = useCallback((value) => {
+    if (value === null || value === undefined) {
+      return "";
+    }
 
-        if (mounted) {
-          setTickets(data || []);
-        }
-      } catch (error) {
-        console.error(
-          "Gagal mengambil data laporan tiket:",
-          error
-        );
-
-        if (mounted) {
-          setErrorMessage(
-            error?.message ||
-              "Gagal mengambil data laporan tiket dari database."
-          );
-        }
-      } finally {
-        if (mounted) {
-          setLoading(false);
-        }
-      }
-    };
-
-    fetchTickets();
-
-    return () => {
-      mounted = false;
-    };
+    return String(value).trim();
   }, []);
 
-  /*
-   * =========================================================
-   * FORMAT TANGGAL
-   * =========================================================
-   */
-  const formatDate = (value) => {
+  // =========================================================
+  // FORMAT TANGGAL
+  // =========================================================
+  const formatDate = useCallback((value) => {
     if (!value) {
       return "-";
     }
@@ -99,7 +65,7 @@ function LaporanTiket() {
     const date = new Date(value);
 
     if (Number.isNaN(date.getTime())) {
-      return value;
+      return String(value);
     }
 
     return date.toLocaleString("id-ID", {
@@ -109,14 +75,33 @@ function LaporanTiket() {
       hour: "2-digit",
       minute: "2-digit",
     });
-  };
+  }, []);
 
-  /*
-   * =========================================================
-   * FORMAT TANGGAL UNTUK FILTER
-   * =========================================================
-   */
-  const getDateOnly = (value) => {
+  // =========================================================
+  // FORMAT TANGGAL SINGKAT
+  // =========================================================
+  const formatDateOnly = useCallback((value) => {
+    if (!value) {
+      return "-";
+    }
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+      return String(value);
+    }
+
+    return date.toLocaleDateString("id-ID", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  }, []);
+
+  // =========================================================
+  // DATE ONLY UNTUK FILTER
+  // =========================================================
+  const getDateOnly = useCallback((value) => {
     if (!value) {
       return "";
     }
@@ -128,88 +113,127 @@ function LaporanTiket() {
     }
 
     const year = date.getFullYear();
-    const month = String(
-      date.getMonth() + 1
-    ).padStart(2, "0");
-    const day = String(
-      date.getDate()
-    ).padStart(2, "0");
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
 
     return `${year}-${month}-${day}`;
-  };
+  }, []);
 
-  /*
-   * =========================================================
-   * NORMALISASI NILAI
-   * =========================================================
-   */
-  const normalize = (value) => {
-    if (
-      value === null ||
-      value === undefined
-    ) {
-      return "";
+  // =========================================================
+  // FETCH TICKETS
+  // =========================================================
+  const fetchTickets = useCallback(async () => {
+    try {
+      setLoading(true);
+      setErrorMessage("");
+      setSendError("");
+      setSendSuccess("");
+
+      const { data, error } = await supabase
+        .from("tickets")
+        .select(`
+          id,
+          code,
+          title,
+          reporter,
+          reporter_employee_id,
+          department,
+          area,
+          technician_id,
+          priority,
+          status,
+          description,
+          created_at,
+          updated_at,
+          closed_at
+        `)
+        .order("created_at", {
+          ascending: false,
+        });
+
+      if (error) {
+        throw error;
+      }
+
+      setTickets(data || []);
+      setLastUpdated(new Date());
+    } catch (error) {
+      console.error(
+        "Gagal mengambil data laporan tiket:",
+        error
+      );
+
+      setErrorMessage(
+        error?.message ||
+          "Gagal mengambil data laporan tiket dari database."
+      );
+    } finally {
+      setLoading(false);
     }
+  }, []);
 
-    return String(value).trim();
-  };
+  useEffect(() => {
+    fetchTickets();
+  }, [fetchTickets]);
 
-  /*
-   * =========================================================
-   * DATA PILIHAN FILTER
-   * =========================================================
-   */
+  // =========================================================
+  // FILTER OPTIONS
+  // =========================================================
   const statusOptions = useMemo(() => {
     const values = tickets
-      .map((ticket) =>
-        normalize(ticket.status)
-      )
+      .map((ticket) => normalize(ticket.status))
       .filter(Boolean);
 
-    return [...new Set(values)];
-  }, [tickets]);
+    return [...new Set(values)].sort();
+  }, [tickets, normalize]);
 
   const technicianOptions = useMemo(() => {
     const values = tickets
-      .map((ticket) =>
-        normalize(ticket.technician_id)
-      )
+      .map((ticket) => normalize(ticket.technician_id))
       .filter(Boolean);
 
     return [...new Set(values)];
-  }, [tickets]);
+  }, [tickets, normalize]);
 
   const priorityOptions = useMemo(() => {
     const values = tickets
-      .map((ticket) =>
-        normalize(ticket.priority)
-      )
+      .map((ticket) => normalize(ticket.priority))
       .filter(Boolean);
 
-    return [...new Set(values)];
-  }, [tickets]);
+    return [...new Set(values)].sort();
+  }, [tickets, normalize]);
 
   const departmentOptions = useMemo(() => {
     const values = tickets
-      .map((ticket) =>
-        normalize(ticket.department)
-      )
+      .map((ticket) => normalize(ticket.department))
       .filter(Boolean);
 
-    return [...new Set(values)];
-  }, [tickets]);
+    return [...new Set(values)].sort();
+  }, [tickets, normalize]);
 
-  /*
-   * =========================================================
-   * FILTER TICKET
-   * =========================================================
-   */
+  // =========================================================
+  // VALIDASI RANGE TANGGAL
+  // =========================================================
+  const invalidDateRange = useMemo(() => {
+    return Boolean(
+      startDate &&
+        endDate &&
+        startDate > endDate
+    );
+  }, [startDate, endDate]);
+
+  // =========================================================
+  // FILTER TICKETS
+  // =========================================================
   const filteredTickets = useMemo(() => {
-    return tickets.filter((ticket) => {
-      const ticketDate = getDateOnly(
-        ticket.created_at
-      );
+    if (invalidDateRange) {
+      return [];
+    }
 
+    return tickets.filter((ticket) => {
+      const ticketDate = getDateOnly(ticket.created_at);
+
+      // START DATE
       if (
         startDate &&
         ticketDate &&
@@ -218,6 +242,7 @@ function LaporanTiket() {
         return false;
       }
 
+      // END DATE
       if (
         endDate &&
         ticketDate &&
@@ -226,6 +251,7 @@ function LaporanTiket() {
         return false;
       }
 
+      // STATUS
       if (
         status !== "Semua Status" &&
         normalize(ticket.status) !== status
@@ -233,26 +259,26 @@ function LaporanTiket() {
         return false;
       }
 
+      // TECHNICIAN
       if (
         technician !== "Semua Teknisi" &&
-        normalize(ticket.technician_id) !==
-          technician
+        normalize(ticket.technician_id) !== technician
       ) {
         return false;
       }
 
+      // PRIORITY
       if (
         priority !== "Semua Prioritas" &&
-        normalize(ticket.priority) !==
-          priority
+        normalize(ticket.priority) !== priority
       ) {
         return false;
       }
 
+      // DEPARTMENT
       if (
         department !== "Semua Department" &&
-        normalize(ticket.department) !==
-          department
+        normalize(ticket.department) !== department
       ) {
         return false;
       }
@@ -267,143 +293,435 @@ function LaporanTiket() {
     technician,
     priority,
     department,
+    invalidDateRange,
+    getDateOnly,
+    normalize,
   ]);
 
-  /*
-   * =========================================================
-   * REKAP LAPORAN
-   * =========================================================
-   */
+  // =========================================================
+  // SUMMARY
+  // =========================================================
   const summary = useMemo(() => {
-    const total = filteredTickets.length;
-
-    const pending = filteredTickets.filter(
-      (ticket) =>
-        normalize(ticket.status).toLowerCase() ===
-        "pending"
-    ).length;
-
-    const open = filteredTickets.filter(
-      (ticket) =>
-        normalize(ticket.status).toLowerCase() ===
-        "open"
-    ).length;
-
-    const assigned = filteredTickets.filter(
-      (ticket) =>
-        normalize(ticket.status).toLowerCase() ===
-        "assigned"
-    ).length;
-
-    const progress = filteredTickets.filter(
-      (ticket) =>
-        normalize(ticket.status).toLowerCase() ===
-        "progress"
-    ).length;
-
-    const done = filteredTickets.filter(
-      (ticket) =>
-        normalize(ticket.status).toLowerCase() ===
-        "done"
-    ).length;
-
-    const close = filteredTickets.filter(
-      (ticket) =>
-        normalize(ticket.status).toLowerCase() ===
-        "close"
-    ).length;
+    const getCount = (targetStatus) => {
+      return filteredTickets.filter(
+        (ticket) =>
+          normalize(ticket.status).toLowerCase() ===
+          targetStatus.toLowerCase()
+      ).length;
+    };
 
     return {
-      total,
-      pending,
-      open,
-      assigned,
-      progress,
-      done,
-      close,
+      total: filteredTickets.length,
+      pending: getCount("Pending"),
+      open: getCount("Open"),
+      assigned: getCount("Assigned"),
+      progress: getCount("Progress"),
+      done: getCount("Done"),
+      close: getCount("Close"),
     };
-  }, [filteredTickets]);
+  }, [filteredTickets, normalize]);
 
-  /*
-   * =========================================================
-   * TEMPLATE EMAIL OTOMATIS
-   * =========================================================
-   */
-  const reportEmail = useMemo(() => {
-    let period = "Semua Periode";
-
+  // =========================================================
+  // REPORT PERIOD
+  // =========================================================
+  const reportPeriod = useMemo(() => {
     if (startDate && endDate) {
-      period = `${startDate} s/d ${endDate}`;
-    } else if (startDate) {
-      period = `Mulai ${startDate}`;
-    } else if (endDate) {
-      period = `Sampai ${endDate}`;
+      return `${formatDateOnly(
+        `${startDate}T00:00:00`
+      )} s/d ${formatDateOnly(
+        `${endDate}T00:00:00`
+      )}`;
     }
 
-    const subject =
-      `Laporan Tiket Helpdesk - ${period}`;
+    if (startDate) {
+      return `Mulai ${formatDateOnly(
+        `${startDate}T00:00:00`
+      )}`;
+    }
 
-    const body = `Yth. Manajemen,
+    if (endDate) {
+      return `Sampai ${formatDateOnly(
+        `${endDate}T00:00:00`
+      )}`;
+    }
 
-Berikut adalah laporan tiket helpdesk untuk periode ${period}.
-
-RINGKASAN TIKET
--------------------------
-Total Tiket : ${summary.total}
-Pending     : ${summary.pending}
-Open        : ${summary.open}
-Assigned    : ${summary.assigned}
-Progress    : ${summary.progress}
-Done        : ${summary.done}
-Close       : ${summary.close}
-
-Laporan ini dibuat berdasarkan data tiket yang tersedia pada sistem IT Helpdesk.
-
-Demikian laporan ini disampaikan.
-
-Terima kasih.`;
-
-    return {
-      subject,
-      body,
-    };
+    return "Semua Periode";
   }, [
     startDate,
     endDate,
-    summary,
+    formatDateOnly,
   ]);
 
-  /*
-   * =========================================================
-   * COPY EMAIL
-   * =========================================================
-   */
-  const copyEmail = async () => {
-    try {
-      await navigator.clipboard.writeText(
-        `Subject: ${reportEmail.subject}\n\n${reportEmail.body}`
+  // =========================================================
+  // EMAIL SUBJECT
+  // =========================================================
+  const emailSubject = useMemo(() => {
+    return `Laporan Tiket Helpdesk IT BSP | ${reportPeriod}`;
+  }, [reportPeriod]);
+
+  // =========================================================
+  // EMAIL BODY
+  // =========================================================
+  const emailBody = useMemo(() => {
+    const lines = [];
+
+    lines.push("Yth. Bapak/Ibu,");
+    lines.push("");
+    lines.push("Dengan hormat,");
+    lines.push("");
+
+    lines.push(
+      "Berikut kami sampaikan laporan tiket IT Helpdesk PT Bumi Siak Pusako berdasarkan periode dan filter laporan yang dipilih pada sistem."
+    );
+
+    lines.push("");
+
+    // -------------------------------------------------------
+    // INFORMASI LAPORAN
+    // -------------------------------------------------------
+    lines.push("INFORMASI LAPORAN");
+    lines.push("========================================");
+
+    lines.push(`Periode      : ${reportPeriod}`);
+    lines.push(`Status       : ${status}`);
+    lines.push(`Teknisi      : ${technician}`);
+    lines.push(`Prioritas    : ${priority}`);
+    lines.push(`Department   : ${department}`);
+
+    lines.push("");
+
+    // -------------------------------------------------------
+    // RINGKASAN
+    // -------------------------------------------------------
+    lines.push("RINGKASAN TIKET");
+    lines.push("========================================");
+
+    lines.push(`Total Tiket  : ${summary.total}`);
+    lines.push(`Pending      : ${summary.pending}`);
+    lines.push(`Open         : ${summary.open}`);
+    lines.push(`Assigned     : ${summary.assigned}`);
+    lines.push(`Progress     : ${summary.progress}`);
+    lines.push(`Done         : ${summary.done}`);
+    lines.push(`Close        : ${summary.close}`);
+
+    lines.push("");
+
+    // -------------------------------------------------------
+    // DETAIL TIKET
+    // -------------------------------------------------------
+    lines.push("DAFTAR TIKET");
+    lines.push("========================================");
+
+    if (filteredTickets.length === 0) {
+      lines.push(
+        "Tidak ada tiket yang sesuai dengan filter yang dipilih."
       );
+    } else {
+      filteredTickets.forEach((ticket, index) => {
+        lines.push(
+          `${index + 1}. ${ticket.code || "-"}`
+        );
+
+        lines.push(
+          `   Judul       : ${ticket.title || "-"}`
+        );
+
+        lines.push(
+          `   Pelapor     : ${ticket.reporter || "-"}`
+        );
+
+        lines.push(
+          `   Department  : ${ticket.department || "-"}`
+        );
+
+        lines.push(
+          `   Area        : ${ticket.area || "-"}`
+        );
+
+        lines.push(
+          `   Teknisi ID  : ${ticket.technician_id || "-"}`
+        );
+
+        lines.push(
+          `   Prioritas   : ${ticket.priority || "-"}`
+        );
+
+        lines.push(
+          `   Status      : ${ticket.status || "-"}`
+        );
+
+        lines.push(
+          `   Dibuat      : ${formatDate(ticket.created_at)}`
+        );
+
+        if (ticket.closed_at) {
+          lines.push(
+            `   Ditutup     : ${formatDate(ticket.closed_at)}`
+          );
+        }
+
+        if (ticket.description) {
+          lines.push(
+            `   Keluhan     : ${ticket.description}`
+          );
+        }
+
+        lines.push("");
+      });
+    }
+
+    lines.push("========================================");
+    lines.push("");
+
+    lines.push(
+      "Laporan ini dibuat secara otomatis berdasarkan data yang tersedia pada sistem IT Helpdesk."
+    );
+
+    lines.push("");
+
+    lines.push(
+      "Demikian laporan ini kami sampaikan."
+    );
+
+    lines.push("");
+
+    lines.push(
+      "Terima kasih atas perhatian dan kerja samanya."
+    );
+
+    lines.push("");
+
+    lines.push("Hormat kami,");
+    lines.push("IT Helpdesk");
+    lines.push("PT Bumi Siak Pusako");
+
+    return lines.join("\n");
+  }, [
+    reportPeriod,
+    status,
+    technician,
+    priority,
+    department,
+    summary,
+    filteredTickets,
+    formatDate,
+  ]);
+
+  // =========================================================
+  // REPORT EMAIL OBJECT
+  // =========================================================
+  const reportEmail = useMemo(() => {
+    return {
+      subject: emailSubject,
+      body: emailBody,
+    };
+  }, [emailSubject, emailBody]);
+
+  // =========================================================
+  // COPY TO CLIPBOARD
+  // =========================================================
+  const copyTextToClipboard = async (text) => {
+    if (
+      navigator.clipboard &&
+      typeof navigator.clipboard.writeText === "function"
+    ) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+
+    const textarea = document.createElement("textarea");
+
+    textarea.value = text;
+    textarea.style.position = "fixed";
+    textarea.style.left = "-9999px";
+    textarea.style.top = "0";
+
+    document.body.appendChild(textarea);
+
+    textarea.focus();
+    textarea.select();
+
+    const successful = document.execCommand("copy");
+
+    document.body.removeChild(textarea);
+
+    if (!successful) {
+      throw new Error("Clipboard tidak tersedia.");
+    }
+  };
+
+  // =========================================================
+  // COPY EMAIL
+  // =========================================================
+  const copyEmail = async () => {
+    setSendError("");
+    setSendSuccess("");
+
+    try {
+      const text =
+        `To: ${
+          normalize(recipientEmail) || "(belum diisi)"
+        }\n\n` +
+        `Subject: ${reportEmail.subject}\n\n` +
+        reportEmail.body;
+
+      await copyTextToClipboard(text);
 
       setCopied(true);
 
-      setTimeout(() => {
+      setSendSuccess(
+        "Subject dan isi email berhasil disalin ke clipboard."
+      );
+
+      window.setTimeout(() => {
         setCopied(false);
-      }, 2000);
+      }, 2500);
+
+      window.setTimeout(() => {
+        setSendSuccess("");
+      }, 4000);
     } catch (error) {
       console.error(
         "Gagal menyalin email:",
         error
       );
 
-      alert("Gagal menyalin email.");
+      setSendError(
+        "Gagal menyalin email. Silakan coba lagi atau salin isi email secara manual."
+      );
     }
   };
 
-  /*
-   * =========================================================
-   * RESET FILTER
-   * =========================================================
-   */
+  // =========================================================
+  // VALIDATE EMAIL
+  // =========================================================
+  const isValidEmail = (email) => {
+    const value = normalize(email);
+
+    if (!value) {
+      return false;
+    }
+
+    const emailRegex =
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    return emailRegex.test(value);
+  };
+
+  // =========================================================
+  // SEND EMAIL VIA GMAIL WEB
+  // =========================================================
+  const sendEmail = () => {
+    setSendError("");
+    setSendSuccess("");
+
+    const email = normalize(recipientEmail);
+
+    // -------------------------------------------------------
+    // VALIDASI EMAIL KOSONG
+    // -------------------------------------------------------
+    if (!email) {
+      setSendError(
+        "Silakan masukkan alamat email penerima terlebih dahulu."
+      );
+      return;
+    }
+
+    // -------------------------------------------------------
+    // VALIDASI FORMAT EMAIL
+    // -------------------------------------------------------
+    if (!isValidEmail(email)) {
+      setSendError(
+        "Alamat email penerima tidak valid. Contoh: nama@bsp.co.id"
+      );
+      return;
+    }
+
+    // -------------------------------------------------------
+    // VALIDASI TANGGAL
+    // -------------------------------------------------------
+    if (invalidDateRange) {
+      setSendError(
+        "Tanggal mulai tidak boleh lebih besar dari tanggal akhir."
+      );
+      return;
+    }
+
+    // -------------------------------------------------------
+    // JIKA TIDAK ADA TIKET
+    // -------------------------------------------------------
+    if (filteredTickets.length === 0) {
+      const confirmed = window.confirm(
+        "Tidak ada tiket yang sesuai dengan filter.\n\nTetap buka Gmail dengan laporan kosong?"
+      );
+
+      if (!confirmed) {
+        return;
+      }
+    }
+
+    // -------------------------------------------------------
+    // SIAPKAN GMAIL WEB COMPOSE
+    // -------------------------------------------------------
+    const gmailUrl =
+      `${GMAIL_COMPOSE_URL}` +
+      `&to=${encodeURIComponent(email)}` +
+      `&su=${encodeURIComponent(reportEmail.subject)}` +
+      `&body=${encodeURIComponent(reportEmail.body)}`;
+
+    // -------------------------------------------------------
+    // CEK PANJANG URL
+    // -------------------------------------------------------
+    if (gmailUrl.length > MAX_GMAIL_URL_LENGTH) {
+      setSendError(
+        "Isi laporan terlalu panjang untuk dibuka langsung di Gmail Web. Gunakan tombol Copy Email, lalu paste ke Gmail."
+      );
+      return;
+    }
+
+    // -------------------------------------------------------
+    // BUKA GMAIL WEB DI TAB BARU
+    // -------------------------------------------------------
+    try {
+      setSendingEmail(true);
+
+      // Dipanggil langsung dari klik tombol agar browser
+      // tidak menganggapnya sebagai popup otomatis.
+      const gmailWindow = window.open(
+        gmailUrl,
+        "_blank",
+        "noopener,noreferrer"
+      );
+
+      if (!gmailWindow) {
+        setSendError(
+          "Gmail Web tidak dapat dibuka karena popup diblokir browser. Izinkan pop-up untuk alamat aplikasi Helpdesk ini lalu klik Kirim Email lagi."
+        );
+        return;
+      }
+
+      setSendSuccess(
+        `Gmail Web dibuka untuk ${email}. Subject dan isi laporan sudah disiapkan. Periksa akun Gmail yang sedang login, lalu tekan Kirim.`
+      );
+    } catch (error) {
+      console.error(
+        "Gagal membuka Gmail Web:",
+        error
+      );
+
+      setSendError(
+        "Gagal membuka Gmail Web. Pastikan komputer terhubung ke internet dan coba lagi."
+      );
+    } finally {
+      window.setTimeout(() => {
+        setSendingEmail(false);
+      }, 800);
+    }
+  };
+
+  // =========================================================
+  // RESET FILTER
+  // =========================================================
   const resetFilter = () => {
     setStartDate("");
     setEndDate("");
@@ -411,13 +729,13 @@ Terima kasih.`;
     setTechnician("Semua Teknisi");
     setPriority("Semua Prioritas");
     setDepartment("Semua Department");
+    setSendError("");
+    setSendSuccess("");
   };
 
-  /*
-   * =========================================================
-   * STATUS CLASS
-   * =========================================================
-   */
+  // =========================================================
+  // STATUS CLASS
+  // =========================================================
   const getStatusClass = (value) => {
     const normalized = normalize(value)
       .toLowerCase()
@@ -426,39 +744,115 @@ Terima kasih.`;
     return `ticket-status status-${normalized}`;
   };
 
-  /*
-   * =========================================================
-   * RENDER
-   * =========================================================
-   */
+  // =========================================================
+  // PRIORITY STYLE
+  // =========================================================
+  const getPriorityStyle = (value) => {
+    const normalized = normalize(value).toLowerCase();
+
+    if (normalized === "critical") {
+      return {
+        fontWeight: 700,
+        color: "#b42318",
+      };
+    }
+
+    if (normalized === "high") {
+      return {
+        fontWeight: 700,
+        color: "#d97706",
+      };
+    }
+
+    if (normalized === "medium") {
+      return {
+        fontWeight: 600,
+        color: "#2563eb",
+      };
+    }
+
+    if (normalized === "low") {
+      return {
+        fontWeight: 600,
+        color: "#667085",
+      };
+    }
+
+    return {};
+  };
+
+  // =========================================================
+  // RENDER
+  // =========================================================
   return (
     <div className="page">
+      {/* ===================================================
+          HEADER
+      =================================================== */}
       <div className="page-heading">
         <div>
           <div className="eyebrow">
             TICKETING
           </div>
 
-          <h1>📨 Laporan Tiket</h1>
+          <h1>
+            📨 Laporan Tiket
+          </h1>
 
           <p>
-            Rekap dan template laporan tiket
-            helpdesk berdasarkan data database.
+            Rekap, filter, dan siapkan laporan
+            tiket IT Helpdesk berdasarkan data
+            database.
           </p>
+
+          {lastUpdated && !loading && (
+            <small
+              style={{
+                display: "block",
+                marginTop: "6px",
+                color: "#667085",
+              }}
+            >
+              Data terakhir diperbarui:{" "}
+              {formatDate(lastUpdated)}
+            </small>
+          )}
         </div>
 
-        <button
-          type="button"
-          className="primary-button"
-          onClick={copyEmail}
-          disabled={loading}
+        <div
+          style={{
+            display: "flex",
+            gap: "10px",
+            flexWrap: "wrap",
+          }}
         >
-          {copied
-            ? "✓ Berhasil Disalin"
-            : "📋 Copy Email"}
-        </button>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={fetchTickets}
+            disabled={loading}
+          >
+            {loading
+              ? "⏳ Memuat..."
+              : "↻ Refresh Data"}
+          </button>
+
+          <button
+            type="button"
+            className="primary-button"
+            onClick={copyEmail}
+            disabled={loading}
+          >
+            {copied
+              ? "✓ Berhasil Disalin"
+              : "📋 Copy Email"}
+          </button>
+        </div>
       </div>
 
+      {/* ===================================================
+          DATABASE ERROR
+      =================================================== */}
       {errorMessage && (
         <section className="content-card">
           <div
@@ -477,6 +871,7 @@ Terima kasih.`;
             <p
               style={{
                 marginBottom: 0,
+                marginTop: "6px",
               }}
             >
               {errorMessage}
@@ -485,161 +880,239 @@ Terima kasih.`;
         </section>
       )}
 
+      {/* ===================================================
+          SUCCESS MESSAGE
+      =================================================== */}
+      {sendSuccess && (
+        <div
+          className="login-success"
+          style={{
+            marginBottom: "16px",
+          }}
+        >
+          ✅ {sendSuccess}
+        </div>
+      )}
+
+      {/* ===================================================
+          SEND ERROR
+      =================================================== */}
+      {sendError && (
+        <div
+          className="login-error"
+          style={{
+            marginBottom: "16px",
+          }}
+        >
+          ⚠️ {sendError}
+        </div>
+      )}
+
+      {/* ===================================================
+          FILTER
+      =================================================== */}
       <section className="content-card">
         <div className="card-heading">
           <div>
-            <h2>🔎 Filter Laporan</h2>
+            <h2>
+              🔎 Filter Laporan
+            </h2>
 
             <p>
-              Gunakan filter untuk membuat laporan
-              berdasarkan data tiket.
+              Tentukan periode dan kriteria
+              tiket yang ingin dimasukkan ke
+              dalam laporan.
             </p>
           </div>
         </div>
 
         <div className="filter-grid ticket-filter">
+          {/* START DATE */}
           <div className="form-group">
-            <label>Dari Tanggal</label>
+            <label>
+              Dari Tanggal
+            </label>
 
             <input
               type="date"
               value={startDate}
-              onChange={(e) =>
-                setStartDate(e.target.value)
-              }
+              onChange={(e) => {
+                setStartDate(e.target.value);
+                setSendError("");
+                setSendSuccess("");
+              }}
             />
           </div>
 
+          {/* END DATE */}
           <div className="form-group">
-            <label>Sampai Tanggal</label>
+            <label>
+              Sampai Tanggal
+            </label>
 
             <input
               type="date"
               value={endDate}
-              onChange={(e) =>
-                setEndDate(e.target.value)
-              }
+              onChange={(e) => {
+                setEndDate(e.target.value);
+                setSendError("");
+                setSendSuccess("");
+              }}
             />
           </div>
 
+          {/* STATUS */}
           <div className="form-group">
-            <label>Status</label>
+            <label>
+              Status
+            </label>
 
             <select
               value={status}
-              onChange={(e) =>
-                setStatus(e.target.value)
-              }
+              onChange={(e) => {
+                setStatus(e.target.value);
+                setSendError("");
+                setSendSuccess("");
+              }}
             >
               <option>
                 Semua Status
               </option>
 
-              {statusOptions.map(
-                (item) => (
-                  <option
-                    key={item}
-                    value={item}
-                  >
-                    {item}
-                  </option>
-                )
-              )}
+              {statusOptions.map((item) => (
+                <option
+                  key={item}
+                  value={item}
+                >
+                  {item}
+                </option>
+              ))}
             </select>
           </div>
 
+          {/* TECHNICIAN */}
           <div className="form-group">
-            <label>Teknisi</label>
+            <label>
+              Teknisi
+            </label>
 
             <select
               value={technician}
-              onChange={(e) =>
-                setTechnician(e.target.value)
-              }
+              onChange={(e) => {
+                setTechnician(e.target.value);
+                setSendError("");
+                setSendSuccess("");
+              }}
             >
               <option>
                 Semua Teknisi
               </option>
 
-              {technicianOptions.map(
-                (item) => (
-                  <option
-                    key={item}
-                    value={item}
-                  >
-                    {item}
-                  </option>
-                )
-              )}
+              {technicianOptions.map((item) => (
+                <option
+                  key={item}
+                  value={item}
+                >
+                  {item}
+                </option>
+              ))}
             </select>
           </div>
 
+          {/* PRIORITY */}
           <div className="form-group">
-            <label>Prioritas</label>
+            <label>
+              Prioritas
+            </label>
 
             <select
               value={priority}
-              onChange={(e) =>
-                setPriority(e.target.value)
-              }
+              onChange={(e) => {
+                setPriority(e.target.value);
+                setSendError("");
+                setSendSuccess("");
+              }}
             >
               <option>
                 Semua Prioritas
               </option>
 
-              {priorityOptions.map(
-                (item) => (
-                  <option
-                    key={item}
-                    value={item}
-                  >
-                    {item}
-                  </option>
-                )
-              )}
+              {priorityOptions.map((item) => (
+                <option
+                  key={item}
+                  value={item}
+                >
+                  {item}
+                </option>
+              ))}
             </select>
           </div>
 
+          {/* DEPARTMENT */}
           <div className="form-group">
-            <label>Department</label>
+            <label>
+              Department
+            </label>
 
             <select
               value={department}
-              onChange={(e) =>
-                setDepartment(e.target.value)
-              }
+              onChange={(e) => {
+                setDepartment(e.target.value);
+                setSendError("");
+                setSendSuccess("");
+              }}
             >
               <option>
                 Semua Department
               </option>
 
-              {departmentOptions.map(
-                (item) => (
-                  <option
-                    key={item}
-                    value={item}
-                  >
-                    {item}
-                  </option>
-                )
-              )}
+              {departmentOptions.map((item) => (
+                <option
+                  key={item}
+                  value={item}
+                >
+                  {item}
+                </option>
+              ))}
             </select>
           </div>
 
+          {/* RESET */}
           <button
             type="button"
             className="secondary-button filter-button"
             onClick={resetFilter}
           >
-            ↻ Reset
+            ↻ Reset Filter
           </button>
         </div>
+
+        {invalidDateRange && (
+          <div
+            style={{
+              marginTop: "14px",
+              padding: "12px 14px",
+              borderRadius: "8px",
+              background: "#fffaeb",
+              border: "1px solid #fedf89",
+              color: "#92400e",
+            }}
+          >
+            ⚠️ Tanggal mulai tidak boleh
+            lebih besar dari tanggal akhir.
+          </div>
+        )}
       </section>
 
+      {/* ===================================================
+          SUMMARY
+      =================================================== */}
       <section className="content-card">
         <div className="card-heading">
           <div>
-            <h2>📊 Ringkasan Laporan</h2>
+            <h2>
+              📊 Ringkasan Laporan
+            </h2>
 
             <p>
               {loading
@@ -657,54 +1130,71 @@ Terima kasih.`;
             gap: "12px",
           }}
         >
-          <div className="content-card">
-            <strong>Total</strong>
-            <h2>{summary.total}</h2>
-          </div>
+          {[
+            ["Total", summary.total],
+            ["Pending", summary.pending],
+            ["Open", summary.open],
+            ["Assigned", summary.assigned],
+            ["Progress", summary.progress],
+            ["Done", summary.done],
+            ["Close", summary.close],
+          ].map(([label, value]) => (
+            <div
+              key={label}
+              className="content-card"
+              style={{
+                margin: 0,
+                padding: "16px",
+              }}
+            >
+              <strong>
+                {label}
+              </strong>
 
-          <div className="content-card">
-            <strong>Pending</strong>
-            <h2>{summary.pending}</h2>
-          </div>
-
-          <div className="content-card">
-            <strong>Open</strong>
-            <h2>{summary.open}</h2>
-          </div>
-
-          <div className="content-card">
-            <strong>Assigned</strong>
-            <h2>{summary.assigned}</h2>
-          </div>
-
-          <div className="content-card">
-            <strong>Progress</strong>
-            <h2>{summary.progress}</h2>
-          </div>
-
-          <div className="content-card">
-            <strong>Done</strong>
-            <h2>{summary.done}</h2>
-          </div>
-
-          <div className="content-card">
-            <strong>Close</strong>
-            <h2>{summary.close}</h2>
-          </div>
+              <h2
+                style={{
+                  marginBottom: 0,
+                  marginTop: "8px",
+                }}
+              >
+                {value}
+              </h2>
+            </div>
+          ))}
         </div>
       </section>
 
+      {/* ===================================================
+          DATA TABLE
+      =================================================== */}
       <section className="content-card">
         <div className="card-heading">
           <div>
-            <h2>📋 Data Laporan Tiket</h2>
+            <h2>
+              📋 Data Laporan Tiket
+            </h2>
 
             <p>
               {loading
                 ? "Memuat data tiket..."
-                : `${filteredTickets.length} tiket`}
+                : `${filteredTickets.length} tiket ditampilkan`}
             </p>
           </div>
+
+          {!loading &&
+            filteredTickets.length > 0 && (
+              <div
+                style={{
+                  fontSize: "13px",
+                  color: "#667085",
+                }}
+              >
+                Periode:{" "}
+                <strong>
+                  {reportPeriod}
+                </strong>
+              </div>
+            )}
         </div>
 
         <div className="table-wrapper">
@@ -734,11 +1224,10 @@ Terima kasih.`;
                       padding: "30px",
                     }}
                   >
-                    Memuat data tiket...
+                    ⏳ Memuat data tiket...
                   </td>
                 </tr>
-              ) : filteredTickets.length ===
-                0 ? (
+              ) : filteredTickets.length === 0 ? (
                 <tr>
                   <td
                     colSpan="10"
@@ -747,51 +1236,82 @@ Terima kasih.`;
                       padding: "30px",
                     }}
                   >
-                    Tidak ada tiket yang
-                    sesuai dengan filter.
+                    <div
+                      style={{
+                        fontSize: "28px",
+                        marginBottom: "8px",
+                      }}
+                    >
+                      📭
+                    </div>
+
+                    <strong>
+                      Tidak ada tiket
+                    </strong>
+
+                    <div
+                      style={{
+                        marginTop: "5px",
+                        color: "#667085",
+                      }}
+                    >
+                      Tidak ada tiket yang
+                      sesuai dengan filter
+                      yang dipilih.
+                    </div>
                   </td>
                 </tr>
               ) : (
                 filteredTickets.map(
                   (ticket, index) => (
                     <tr key={ticket.id}>
-                      <td>{index + 1}</td>
+                      <td>
+                        {index + 1}
+                      </td>
 
                       <td>
                         <strong className="code-text">
-                          {ticket.code ||
-                            "-"}
+                          {ticket.code || "-"}
                         </strong>
                       </td>
 
-                      <td>
-                        {ticket.title ||
-                          "-"}
+                      <td
+                        style={{
+                          minWidth: "220px",
+                        }}
+                      >
+                        {ticket.title || "-"}
                       </td>
 
                       <td>
-                        {ticket.reporter ||
-                          "-"}
+                        {ticket.reporter || "-"}
                       </td>
 
                       <td>
-                        {ticket.department ||
-                          "-"}
+                        {ticket.department || "-"}
                       </td>
 
                       <td>
-                        {ticket.area ||
-                          "-"}
+                        {ticket.area || "-"}
+                      </td>
+
+                      <td
+                        style={{
+                          maxWidth: "180px",
+                          wordBreak: "break-all",
+                        }}
+                      >
+                        {ticket.technician_id || "-"}
                       </td>
 
                       <td>
-                        {ticket.technician_id ||
-                          "-"}
-                      </td>
-
-                      <td>
-                        {ticket.priority ||
-                          "-"}
+                        <span
+                          style={getPriorityStyle(
+                            ticket.priority
+                          )}
+                        >
+                          {ticket.priority || "-"}
+                        </span>
                       </td>
 
                       <td>
@@ -800,12 +1320,15 @@ Terima kasih.`;
                             ticket.status
                           )}
                         >
-                          {ticket.status ||
-                            "-"}
+                          {ticket.status || "-"}
                         </span>
                       </td>
 
-                      <td>
+                      <td
+                        style={{
+                          whiteSpace: "nowrap",
+                        }}
+                      >
                         {formatDate(
                           ticket.created_at
                         )}
@@ -819,7 +1342,13 @@ Terima kasih.`;
         </div>
       </section>
 
+      {/* ===================================================
+          EMAIL AREA
+      =================================================== */}
       <section className="email-layout">
+        {/* =================================================
+            EMAIL CARD
+        ================================================= */}
         <div className="content-card email-card">
           <div className="email-header">
             <div className="email-icon">
@@ -828,40 +1357,111 @@ Terima kasih.`;
 
             <div>
               <h2>
-                Template Email Laporan
+                Kirim Laporan Email
               </h2>
 
               <p>
-                Template otomatis berdasarkan
-                hasil laporan yang sedang
-                ditampilkan.
+                Masukkan alamat email
+                penerima secara manual.
+                Sistem akan menyiapkan
+                subject dan isi laporan
+                berdasarkan filter aktif.
               </p>
             </div>
           </div>
 
-          <div className="email-field">
-            <label>Subject</label>
+          {/* RECIPIENT */}
+          <div
+            className="email-field"
+            style={{
+              marginBottom: "18px",
+            }}
+          >
+            <label>
+              Email Penerima
+            </label>
 
-            <div className="email-input">
+            <input
+              type="email"
+              value={recipientEmail}
+              onChange={(e) => {
+                setRecipientEmail(
+                  e.target.value
+                );
+                setSendError("");
+                setSendSuccess("");
+              }}
+              placeholder="contoh: manager@gmail.com"
+              disabled={sendingEmail}
+              autoComplete="email"
+              spellCheck="false"
+            />
+
+            <small
+              style={{
+                display: "block",
+                marginTop: "7px",
+                color: "#667085",
+                lineHeight: 1.5,
+              }}
+            >
+              Ketik alamat email penerima
+              secara manual. Alamat email
+              ini tidak disimpan ke database.
+            </small>
+          </div>
+
+          {/* SUBJECT */}
+          <div className="email-field">
+            <label>
+              Subject
+            </label>
+
+            <div
+              className="email-input"
+              style={{
+                minHeight: "44px",
+                display: "flex",
+                alignItems: "center",
+              }}
+            >
               {reportEmail.subject}
             </div>
           </div>
 
+          {/* BODY */}
           <div className="email-field">
-            <label>Isi Email</label>
+            <label>
+              Isi Email
+            </label>
 
             <textarea
               value={reportEmail.body}
               readOnly
-              rows="16"
+              rows="24"
+              spellCheck="false"
             />
+
+            <small
+              style={{
+                display: "block",
+                marginTop: "7px",
+                color: "#667085",
+              }}
+            >
+              Isi email dibuat otomatis
+              berdasarkan data tiket dan
+              filter laporan saat ini.
+            </small>
           </div>
 
+          {/* ACTIONS */}
           <div className="email-actions">
             <button
               type="button"
               className="secondary-button"
               onClick={copyEmail}
+              disabled={sendingEmail}
             >
               {copied
                 ? "✓ Berhasil Disalin"
@@ -871,58 +1471,152 @@ Terima kasih.`;
             <button
               type="button"
               className="primary-button"
-              onClick={() =>
-                alert(
-                  "Fitur pengiriman email belum dikonfigurasi. Untuk saat ini gunakan tombol Copy Email."
-                )
+              onClick={sendEmail}
+              disabled={
+                sendingEmail ||
+                loading ||
+                invalidDateRange
               }
             >
-              📤 Kirim Email
+              {sendingEmail
+                ? "⏳ Membuka Gmail..."
+                : "📤 Kirim Email"}
             </button>
+          </div>
+
+          {/* EMAIL NOTE */}
+          <div
+            style={{
+              marginTop: "14px",
+              padding: "12px 14px",
+              background: "#f8fafc",
+              border: "1px solid #e2e8f0",
+              borderRadius: "8px",
+              fontSize: "13px",
+              color: "#475467",
+              lineHeight: 1.5,
+            }}
+          >
+            <strong>
+              Catatan:
+            </strong>{" "}
+            tombol{" "}
+            <strong>
+              Kirim Email
+            </strong>{" "}
+            akan membuka Gmail Web di
+            tab baru. Penerima, subject,
+            dan isi laporan sudah diisi
+            otomatis. Gmail menggunakan
+            akun Google yang sedang login
+            di browser sebagai akun pengirim.
+            Periksa kembali isi email lalu
+            tekan{" "}
+            <strong>
+              Kirim
+            </strong>.
           </div>
         </div>
 
+        {/* =================================================
+            INFORMATION CARD
+        ================================================= */}
         <div className="content-card">
-          <h3>💡 Informasi</h3>
+          <h3>
+            💡 Informasi Laporan
+          </h3>
 
           <div className="info-list">
             <div>
-              <span>📊</span>
+              <span>
+                📊
+              </span>
 
               <p>
-                Laporan menggunakan data tiket
-                langsung dari database Supabase.
+                Laporan menggunakan data
+                tiket langsung dari
+                database Supabase.
               </p>
             </div>
 
             <div>
-              <span>🔎</span>
+              <span>
+                🔎
+              </span>
 
               <p>
-                Gunakan filter tanggal, status,
-                teknisi, prioritas, dan
-                department untuk mempersempit
-                laporan.
+                Gunakan filter tanggal,
+                status, teknisi, prioritas,
+                dan department untuk
+                menentukan isi laporan.
               </p>
             </div>
 
             <div>
-              <span>📨</span>
+              <span>
+                👤
+              </span>
 
               <p>
-                Gunakan tombol Copy Email untuk
-                menyalin subject dan isi laporan
-                ke aplikasi email.
+                Email penerima dimasukkan
+                langsung oleh admin sehingga
+                tidak bergantung pada daftar
+                email pegawai di database.
               </p>
             </div>
 
             <div>
-              <span>🚀</span>
+              <span>
+                📧
+              </span>
 
               <p>
-                Pengiriman email otomatis dapat
-                ditambahkan setelah SMTP atau
-                layanan email backend dikonfigurasi.
+                Subject dan isi laporan
+                dibuat otomatis berdasarkan
+                filter yang sedang aktif.
+              </p>
+            </div>
+
+            <div>
+              <span>
+                🔐
+              </span>
+
+              <p>
+                Versi ini tidak menyimpan
+                password, SMTP credential,
+                atau API key email di browser.
+              </p>
+            </div>
+
+            <div>
+              <span>
+                ⚠️
+              </span>
+
+              <p>
+                Jika laporan sangat panjang
+                dan tidak dapat dimasukkan
+                ke URL Gmail Web, gunakan
+                tombol{" "}
+                <strong>
+                  Copy Email
+                </strong>{" "}
+                lalu paste ke Gmail.
+              </p>
+            </div>
+
+            <div>
+              <span>
+                🚀
+              </span>
+
+              <p>
+                Untuk tahap berikutnya,
+                pengiriman email dapat
+                diubah menjadi otomatis
+                melalui backend perusahaan
+                tanpa membuka aplikasi email.
               </p>
             </div>
           </div>

@@ -6,17 +6,9 @@ function Layout({
   currentPage,
   setCurrentPage,
   onLogout,
+  currentUser,
+  userRole,
 }) {
-  /*
-  |--------------------------------------------------------------------------
-  | NAVIGASI DARI HEADER
-  |--------------------------------------------------------------------------
-  |
-  | Header tidak mengubah currentPage secara langsung.
-  | Header meminta Layout untuk melakukan navigasi.
-  |
-  */
-
   const handleNavigate = (page) => {
     if (setCurrentPage) {
       setCurrentPage(page);
@@ -33,6 +25,8 @@ function Layout({
       <Sidebar
         currentPage={currentPage}
         setCurrentPage={setCurrentPage}
+        currentUser={currentUser}
+        userRole={userRole}
       />
 
 
@@ -49,6 +43,8 @@ function Layout({
         <Header
           onLogout={onLogout}
           onNavigate={handleNavigate}
+          currentUser={currentUser}
+          userRole={userRole}
         />
 
 
