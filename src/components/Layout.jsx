@@ -17,10 +17,9 @@ function Layout({
 
   return (
     <div className="app-layout">
-
-      {/* ==========================================
+      {/* =====================================================
           SIDEBAR
-      ========================================== */}
+      ===================================================== */}
 
       <Sidebar
         currentPage={currentPage}
@@ -29,16 +28,14 @@ function Layout({
         userRole={userRole}
       />
 
-
-      {/* ==========================================
-          MAIN WRAPPER
-      ========================================== */}
+      {/* =====================================================
+          MAIN AREA
+      ===================================================== */}
 
       <div className="main-wrapper">
-
-        {/* ========================================
+        {/* ===================================================
             HEADER
-        ======================================== */}
+        =================================================== */}
 
         <Header
           onLogout={onLogout}
@@ -47,25 +44,39 @@ function Layout({
           userRole={userRole}
         />
 
-
-        {/* ========================================
-            MAIN CONTENT
-        ======================================== */}
+        {/* ===================================================
+            CONTENT
+        =================================================== */}
 
         <main className="main-content">
-          {children}
+          <div className="content-shell">
+            {children}
+          </div>
         </main>
 
-
-        {/* ========================================
+        {/* ===================================================
             FOOTER
-        ======================================== */}
+        =================================================== */}
 
         <footer className="main-footer">
-          Copyright © 2026 Portal Helpdesk IT
-          Bumi Siak Pusako
-        </footer>
+          <div className="footer-inner">
+            <div className="footer-brand">
+              <span className="footer-status-dot"></span>
 
+              <span>
+                IT Helpdesk System
+              </span>
+            </div>
+
+            <div className="footer-copy">
+              © 2026 PT Bumi Siak Pusako
+            </div>
+
+            <div className="footer-version">
+              Helpdesk Portal
+            </div>
+          </div>
+        </footer>
       </div>
     </div>
   );

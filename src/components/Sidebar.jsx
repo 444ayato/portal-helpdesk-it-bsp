@@ -8,169 +8,151 @@ function Sidebar({
   currentUser,
   userRole,
 }) {
-  const [phoneOpen, setPhoneOpen] =
-    useState(true);
+  const [phoneOpen, setPhoneOpen] = useState(true);
+  const [ticketOpen, setTicketOpen] = useState(true);
 
-  const [ticketOpen, setTicketOpen] =
-    useState(true);
+  const normalizedRole = String(userRole || "")
+    .trim()
+    .toLowerCase();
 
-  const isAdmin =
-    userRole === "admin";
+  const isAdmin = normalizedRole === "admin";
 
-  const menuItem = (
-    id,
-    icon,
-    label
-  ) => (
+  const menuItem = (id, icon, label) => (
     <button
       type="button"
       className={`sidebar-item ${
-        currentPage === id
-          ? "active"
-          : ""
+        currentPage === id ? "active" : ""
       }`}
-      onClick={() =>
-        setCurrentPage(id)
-      }
+      onClick={() => setCurrentPage(id)}
     >
-      <span className="menu-icon">
-        {icon}
-      </span>
+      <span className="menu-icon">{icon}</span>
 
-      <span>
-        {label}
-      </span>
+      <span>{label}</span>
     </button>
   );
 
+  const isPhoneSectionActive =
+    String(currentPage || "").includes("phone") ||
+    [
+      "pegawai",
+      "sekretaris",
+      "emergency",
+    ].includes(currentPage);
+
+  const isTicketSectionActive =
+    String(currentPage || "").includes("tiket") ||
+    String(currentPage || "").includes("ticket") ||
+    [
+      "petugas",
+      "inbox",
+      "laporan-tiket",
+    ].includes(currentPage);
+
   return (
     <aside className="sidebar">
-
+      {/* =========================
+          BRAND
+      ========================= */}
       <div className="sidebar-brand">
-
         <div className="brand-logos">
-
           <img
             src={logoBsp}
-            alt="BSP"
+            alt="Logo PT Bumi Siak Pusako"
           />
 
           <img
             src={logoMigas}
-            alt="Migas"
+            alt="Logo Migas"
           />
-
         </div>
 
         <div className="brand-text">
+          <strong>IT HELPDESK</strong>
 
-          <strong>
-            IT HELPDESK
-          </strong>
-
-          <span>
-            PT Bumi Siak Pusako
-          </span>
-
+          <span>PT Bumi Siak Pusako</span>
         </div>
-
       </div>
 
+      {/* =========================
+          CURRENT USER
+      ========================= */}
       <div
         style={{
           padding: "12px 16px",
           margin: "0 10px 10px",
           borderRadius: "10px",
-          background:
-            "rgba(255, 255, 255, 0.06)",
+          background: "rgba(255, 255, 255, 0.06)",
           fontSize: "12px",
         }}
       >
-
         <div
           style={{
             fontWeight: "600",
             marginBottom: "4px",
-            overflowWrap:
-              "anywhere",
+            overflowWrap: "anywhere",
           }}
         >
-          {currentUser?.email ||
-            "User"}
+          {currentUser?.email || "User"}
         </div>
 
         <div
           style={{
             opacity: 0.7,
-            textTransform:
-              "capitalize",
+            textTransform: "capitalize",
           }}
         >
-          Role:{" "}
-          {userRole ||
-            "unknown"}
+          Role: {userRole || "unknown"}
         </div>
-
       </div>
 
+      {/* =========================
+          MENU
+      ========================= */}
       <div className="sidebar-menu">
-
         <div className="menu-section-title">
           MENU UTAMA
         </div>
 
+        {/* DASHBOARD */}
         {menuItem(
           "dashboard",
           "📊",
           "Dashboard"
         )}
 
+        {/* =========================
+            PHONEBOOK
+        ========================= */}
         <button
           type="button"
           className={`sidebar-item ${
-            currentPage.includes(
-              "phone"
-            ) ||
-            [
-              "pegawai",
-              "sekretaris",
-              "emergency",
-            ].includes(
-              currentPage
-            )
+            isPhoneSectionActive
               ? "parent-active"
               : ""
           }`}
           onClick={() =>
-            setPhoneOpen(
-              (value) =>
-                !value
-            )
+            setPhoneOpen((value) => !value)
           }
-          aria-expanded={
-            phoneOpen
-          }
+          aria-expanded={phoneOpen}
+          aria-controls="phonebook-submenu"
         >
+          <span className="menu-icon">📞</span>
 
-          <span className="menu-icon">
-            📞
+          <span>Phonebook</span>
+
+          <span
+            className="arrow"
+            aria-hidden="true"
+          >
+            {phoneOpen ? "⌃" : "⌄"}
           </span>
-
-          <span>
-            Phonebook
-          </span>
-
-          <span className="arrow">
-            {phoneOpen
-              ? "⌃"
-              : "⌄"}
-          </span>
-
         </button>
 
         {phoneOpen && (
-          <div className="submenu">
-
+          <div
+            id="phonebook-submenu"
+            className="submenu"
+          >
             {menuItem(
               "phone-in-out",
               "☎️",
@@ -200,59 +182,42 @@ function Sidebar({
               "🚨",
               "Emergency"
             )}
-
           </div>
         )}
 
+        {/* =========================
+            TICKETING
+        ========================= */}
         <button
           type="button"
           className={`sidebar-item ${
-            currentPage.includes(
-              "tiket"
-            ) ||
-            currentPage.includes(
-              "ticket"
-            ) ||
-            [
-              "petugas",
-              "inbox",
-              "laporan-tiket",
-            ].includes(
-              currentPage
-            )
+            isTicketSectionActive
               ? "parent-active"
               : ""
           }`}
           onClick={() =>
-            setTicketOpen(
-              (value) =>
-                !value
-            )
+            setTicketOpen((value) => !value)
           }
-          aria-expanded={
-            ticketOpen
-          }
+          aria-expanded={ticketOpen}
+          aria-controls="ticketing-submenu"
         >
+          <span className="menu-icon">🎫</span>
 
-          <span className="menu-icon">
-            🎫
+          <span>Ticketing</span>
+
+          <span
+            className="arrow"
+            aria-hidden="true"
+          >
+            {ticketOpen ? "⌃" : "⌄"}
           </span>
-
-          <span>
-            Ticketing
-          </span>
-
-          <span className="arrow">
-            {ticketOpen
-              ? "⌃"
-              : "⌄"}
-          </span>
-
         </button>
 
         {ticketOpen && (
-          <div className="submenu">
-
+          <div
+            id="ticketing-submenu"
+            className="submenu"
+          >
             {menuItem(
               "semua-tiket",
               "🎫",
@@ -282,10 +247,12 @@ function Sidebar({
               "📥",
               "Inbox"
             )}
-
           </div>
         )}
 
+        {/* =========================
+            ADMINISTRATOR
+        ========================= */}
         {isAdmin && (
           <>
             <div
@@ -304,35 +271,28 @@ function Sidebar({
             )}
           </>
         )}
-
       </div>
 
+      {/* =========================
+          SIDEBAR BOTTOM
+      ========================= */}
       <div className="sidebar-bottom">
-
         <div className="system-status">
-
           <span className="status-dot"></span>
 
           <div>
-
-            <strong>
-              System Online
-            </strong>
+            <strong>System Online</strong>
 
             <small>
               IT Helpdesk aktif
             </small>
-
           </div>
-
         </div>
 
         <div className="copyright-sidebar">
           © 2026 BSP IT
         </div>
-
       </div>
-
     </aside>
   );
 }

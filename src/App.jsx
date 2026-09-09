@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useState,
 } from "react";
@@ -29,7 +30,6 @@ import Inbox from "./pages/Ticketing/Inbox";
 import Technicians from "./pages/Admin/Technicians";
 
 function App() {
-
   const [isLoggedIn, setIsLoggedIn] =
     useState(false);
 
@@ -48,195 +48,210 @@ function App() {
   const [currentPage, setCurrentPage] =
     useState("dashboard");
 
-  const loadUserRole = async () => {
+  // ============================================================
+  // NORMALISASI ROLE
+  // ============================================================
 
-    setLoadingRole(true);
-
-    try {
-
-      const role =
-        await getCurrentUserRole();
-
-      setUserRole(role);
-
-      return role;
-
-    } catch (error) {
-
-      console.error(
-        "Gagal memuat role:",
-        error
-      );
-
-      setUserRole(null);
-
-      return null;
-
-    } finally {
-
-      setLoadingRole(false);
-
-    }
+  const normalizeRole = (role) => {
+    return String(role || "")
+      .trim()
+      .toLowerCase();
   };
 
-  useEffect(() => {
+  // ============================================================
+  // LOAD ROLE USER
+  // ============================================================
 
+  const loadUserRole = useCallback(
+    async () => {
+      setLoadingRole(true);
+
+      try {
+        const role =
+          await getCurrentUserRole();
+
+        const normalizedRole =
+          normalizeRole(role);
+
+        setUserRole(
+          normalizedRole || null
+        );
+
+        return normalizedRole || null;
+      } catch (error) {
+        console.error(
+          "Gagal memuat role user:",
+          error
+        );
+
+        setUserRole(null);
+
+        return null;
+      } finally {
+        setLoadingRole(false);
+      }
+    },
+    []
+  );
+
+  // ============================================================
+  // CEK SESSION SUPABASE
+  // ============================================================
+
+  useEffect(() => {
     let mounted = true;
 
-    const checkSession =
-      async () => {
+    const checkSession = async () => {
+      try {
+        setLoadingAuth(true);
 
-        try {
+        const {
+          data,
+          error,
+        } =
+          await supabase.auth.getSession();
 
-          const {
-            data,
-            error,
-          } =
-            await supabase.auth.getSession();
+        if (error) {
+          throw error;
+        }
 
-          if (error) {
-            throw error;
-          }
+        if (!mounted) {
+          return;
+        }
 
-          if (!mounted) {
-            return;
-          }
+        const user =
+          data?.session?.user ?? null;
 
-          const user =
-            data?.session?.user ??
-            null;
+        // --------------------------------------------------------
+        // TIDAK ADA SESSION
+        // --------------------------------------------------------
 
-          if (!user) {
-
-            setCurrentUser(null);
-            setUserRole(null);
-            setIsLoggedIn(false);
-
-            return;
-          }
-
-          setCurrentUser(user);
-          setIsLoggedIn(true);
-
-          await loadUserRole();
-
-        } catch (error) {
-
-          console.error(
-            "Check session error:",
-            error
-          );
-
-          if (!mounted) {
-            return;
-          }
-
+        if (!user) {
           setCurrentUser(null);
           setUserRole(null);
           setIsLoggedIn(false);
+          setCurrentPage("dashboard");
 
-        } finally {
-
-          if (mounted) {
-            setLoadingAuth(
-              false
-            );
-          }
-
+          return;
         }
-      };
+
+        // --------------------------------------------------------
+        // ADA SESSION
+        // --------------------------------------------------------
+
+        setCurrentUser(user);
+        setIsLoggedIn(true);
+
+        await loadUserRole();
+      } catch (error) {
+        console.error(
+          "Check session error:",
+          error
+        );
+
+        if (!mounted) {
+          return;
+        }
+
+        setCurrentUser(null);
+        setUserRole(null);
+        setIsLoggedIn(false);
+        setCurrentPage("dashboard");
+      } finally {
+        if (mounted) {
+          setLoadingAuth(false);
+        }
+      }
+    };
 
     checkSession();
+
+    // ==========================================================
+    // AUTH STATE LISTENER
+    // ==========================================================
 
     const {
       data: authListener,
     } =
       supabase.auth.onAuthStateChange(
-        (
-          event,
-          session
-        ) => {
-
+        (event, session) => {
           if (!mounted) {
             return;
           }
 
-          if (session?.user) {
+          const user =
+            session?.user ?? null;
 
-            setCurrentUser(
-              session.user
-            );
+          // ------------------------------------------------------
+          // USER LOGIN / SESSION AKTIF
+          // ------------------------------------------------------
 
+          if (user) {
+            setCurrentUser(user);
             setIsLoggedIn(true);
 
             if (
-              event ===
-                "SIGNED_IN" ||
-              event ===
-                "TOKEN_REFRESHED" ||
-              event ===
-                "USER_UPDATED"
+              event === "SIGNED_IN" ||
+              event === "TOKEN_REFRESHED" ||
+              event === "USER_UPDATED"
             ) {
-
               window.setTimeout(
                 () => {
-
-                  if (mounted) {
-                    loadUserRole();
+                  if (!mounted) {
+                    return;
                   }
 
+                  loadUserRole();
                 },
                 0
               );
             }
 
-          } else {
-
-            setCurrentUser(null);
-            setUserRole(null);
-            setIsLoggedIn(false);
-            setCurrentPage(
-              "dashboard"
-            );
-
+            return;
           }
 
+          // ------------------------------------------------------
+          // USER LOGOUT / SESSION HILANG
+          // ------------------------------------------------------
+
+          setCurrentUser(null);
+          setUserRole(null);
+          setIsLoggedIn(false);
+          setCurrentPage("dashboard");
         }
       );
 
     return () => {
-
       mounted = false;
 
       authListener?.subscription?.unsubscribe();
-
     };
+  }, [loadUserRole]);
 
-  }, []);
+  // ============================================================
+  // HANDLE LOGIN
+  // ============================================================
 
-  const handleLogin =
-    async (user) => {
+  const handleLogin = async (user) => {
+    setCurrentUser(user);
+    setIsLoggedIn(true);
+    setCurrentPage("dashboard");
 
-      setCurrentUser(user);
-      setIsLoggedIn(true);
-      setCurrentPage(
-        "dashboard"
-      );
+    await loadUserRole();
+  };
 
-      await loadUserRole();
+  // ============================================================
+  // HANDLE LOGOUT
+  // ============================================================
 
-    };
-
-  const handleLogout =
-    async () => {
-
+  const handleLogout = async () => {
+    try {
       const {
         error,
       } =
         await supabase.auth.signOut();
 
       if (error) {
-
         console.error(
           "Logout error:",
           error
@@ -248,126 +263,108 @@ function App() {
       setCurrentUser(null);
       setUserRole(null);
       setIsLoggedIn(false);
-      setCurrentPage(
-        "dashboard"
+      setCurrentPage("dashboard");
+    } catch (error) {
+      console.error(
+        "Logout exception:",
+        error
       );
+    }
+  };
 
-    };
+  // ============================================================
+  // HANDLE PAGE CHANGE
+  // ============================================================
 
-  const handlePageChange =
-    (page) => {
+  const handlePageChange = (page) => {
+    const normalizedRole =
+      normalizeRole(userRole);
 
-      if (
-        page ===
-          "admin-technicians" &&
-        userRole !== "admin"
-      ) {
+    // ----------------------------------------------------------
+    // PROTEKSI HALAMAN ADMIN
+    // ----------------------------------------------------------
 
-        setCurrentPage(
-          "dashboard"
-        );
+    if (
+      page === "admin-technicians" &&
+      normalizedRole !== "admin"
+    ) {
+      setCurrentPage("dashboard");
 
-        return;
+      return;
+    }
+
+    setCurrentPage(page);
+  };
+
+  // ============================================================
+  // RENDER PAGE
+  // ============================================================
+
+  const renderPage = () => {
+    switch (currentPage) {
+      case "dashboard":
+        return <Dashboard />;
+
+      case "phone-in-out":
+        return <PhoneInOut />;
+
+      case "log-phone":
+        return <LogPhone />;
+
+      case "pegawai":
+        return <Pegawai />;
+
+      case "sekretaris":
+        return <Sekretaris />;
+
+      case "emergency":
+        return <Emergency />;
+
+      case "semua-tiket":
+        return <SemuaTiket />;
+
+      case "petugas":
+        return <Petugas />;
+
+      case "log-ticket":
+        return <LogTicket />;
+
+      case "laporan-tiket":
+        return <LaporanTiket />;
+
+      case "inbox":
+        return <Inbox />;
+
+      case "admin-technicians": {
+        const normalizedRole =
+          normalizeRole(userRole);
+
+        if (
+          normalizedRole === "admin"
+        ) {
+          return <Technicians />;
+        }
+
+        return <Dashboard />;
       }
 
-      setCurrentPage(page);
+      default:
+        return <Dashboard />;
+    }
+  };
 
-    };
-
-  const renderPage =
-    () => {
-
-      switch (
-        currentPage
-      ) {
-
-        case "dashboard":
-          return (
-            <Dashboard />
-          );
-
-        case "phone-in-out":
-          return (
-            <PhoneInOut />
-          );
-
-        case "log-phone":
-          return (
-            <LogPhone />
-          );
-
-        case "pegawai":
-          return (
-            <Pegawai />
-          );
-
-        case "sekretaris":
-          return (
-            <Sekretaris />
-          );
-
-        case "emergency":
-          return (
-            <Emergency />
-          );
-
-        case "semua-tiket":
-          return (
-            <SemuaTiket />
-          );
-
-        case "petugas":
-          return (
-            <Petugas />
-          );
-
-        case "log-ticket":
-          return (
-            <LogTicket />
-          );
-
-        case "laporan-tiket":
-          return (
-            <LaporanTiket />
-          );
-
-        case "inbox":
-          return (
-            <Inbox />
-          );
-
-        case "admin-technicians":
-
-          return userRole ===
-            "admin"
-            ? (
-              <Technicians />
-            )
-            : (
-              <Dashboard />
-            );
-
-        default:
-
-          return (
-            <Dashboard />
-          );
-      }
-    };
+  // ============================================================
+  // LOADING AUTH / ROLE
+  // ============================================================
 
   if (
     loadingAuth ||
     loadingRole
   ) {
-
     return (
-
       <div className="login-page">
-
         <div className="login-card">
-
           <div className="login-heading">
-
             <span className="login-icon">
               🎫
             </span>
@@ -379,51 +376,38 @@ function App() {
             <p>
               Memeriksa akun dan hak akses...
             </p>
-
           </div>
-
         </div>
-
       </div>
-
     );
   }
 
-  if (!isLoggedIn) {
+  // ============================================================
+  // BELUM LOGIN
+  // ============================================================
 
+  if (!isLoggedIn) {
     return (
       <Login
-        onLogin={
-          handleLogin
-        }
+        onLogin={handleLogin}
       />
     );
   }
 
+  // ============================================================
+  // MAIN APPLICATION
+  // ============================================================
+
   return (
-
     <Layout
-      currentPage={
-        currentPage
-      }
-      setCurrentPage={
-        handlePageChange
-      }
-      onLogout={
-        handleLogout
-      }
-      currentUser={
-        currentUser
-      }
-      userRole={
-        userRole
-      }
+      currentPage={currentPage}
+      setCurrentPage={handlePageChange}
+      onLogout={handleLogout}
+      currentUser={currentUser}
+      userRole={userRole}
     >
-
       {renderPage()}
-
     </Layout>
-
   );
 }
 

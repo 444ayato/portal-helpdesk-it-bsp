@@ -1,7 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
 import StatCard from "../../components/StatCard";
 import { supabase } from "../../lib/supabaseClient";
 import bspHero from "../../assets/pt bsp.jpeg";
+import "./Dashboard.css";
 
 function Dashboard() {
   // ============================================================
@@ -20,7 +26,10 @@ function Dashboard() {
   // ============================================================
 
   const fetchEmployees = async () => {
-    const { data, error: fetchError } = await supabase
+    const {
+      data,
+      error: fetchError,
+    } = await supabase
       .from("employees")
       .select(`
         id,
@@ -43,7 +52,7 @@ function Dashboard() {
       );
 
       throw new Error(
-        `Gagal mengambil data pegawai. ${fetchError.message}`
+        "Gagal mengambil data pegawai dari database."
       );
     }
 
@@ -55,7 +64,10 @@ function Dashboard() {
   // ============================================================
 
   const fetchTickets = async () => {
-    const { data, error: fetchError } = await supabase
+    const {
+      data,
+      error: fetchError,
+    } = await supabase
       .from("tickets")
       .select(`
         id,
@@ -85,7 +97,7 @@ function Dashboard() {
       );
 
       throw new Error(
-        `Gagal mengambil data tiket. ${fetchError.message}`
+        "Gagal mengambil data tiket dari database."
       );
     }
 
@@ -94,13 +106,13 @@ function Dashboard() {
 
   // ============================================================
   // FETCH TECHNICIANS
-  //
-  // technician_id pada tickets mengarah ke technicians.id
-  // technicians.employee_id mengarah ke employees.id
   // ============================================================
 
   const fetchTechnicians = async () => {
-    const { data, error: fetchError } = await supabase
+    const {
+      data,
+      error: fetchError,
+    } = await supabase
       .from("technicians")
       .select(`
         id,
@@ -130,7 +142,7 @@ function Dashboard() {
       );
 
       throw new Error(
-        `Gagal mengambil data teknisi. ${fetchError.message}`
+        "Gagal mengambil data teknisi dari database."
       );
     }
 
@@ -138,7 +150,7 @@ function Dashboard() {
   };
 
   // ============================================================
-  // LOAD SEMUA DATA
+  // LOAD DASHBOARD
   // ============================================================
 
   useEffect(() => {
@@ -162,8 +174,7 @@ function Dashboard() {
 
         if (mounted) {
           setError(
-            err?.message ||
-              "Gagal mengambil data Dashboard dari database."
+            "Gagal memuat data Dashboard. Silakan coba lagi."
           );
         }
       } finally {
@@ -181,28 +192,52 @@ function Dashboard() {
   }, []);
 
   // ============================================================
-  // TANGGAL DASHBOARD
+  // TANGGAL
   // ============================================================
 
-  const today = new Date();
+  const today = useMemo(
+    () => new Date(),
+    []
+  );
 
   const formattedDate =
-    today.toLocaleDateString("id-ID", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
+    today.toLocaleDateString(
+      "id-ID",
+      {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }
+    );
+
+  const todayString = useMemo(() => {
+    const year =
+      today.getFullYear();
+
+    const month =
+      String(
+        today.getMonth() + 1
+      ).padStart(2, "0");
+
+    const day =
+      String(
+        today.getDate()
+      ).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+  }, [today]);
 
   // ============================================================
-  // HELPER STATUS
+  // TECHNICIAN STATUS
   // ============================================================
 
   const getTechnicianStatus = (
     count,
     maxTickets = 5
   ) => {
-    const max = Number(maxTickets) || 5;
+    const max =
+      Number(maxTickets) || 5;
 
     if (count >= max) {
       return {
@@ -225,7 +260,7 @@ function Dashboard() {
   };
 
   // ============================================================
-  // HITUNG UMUR TIKET
+  // TICKET AGE
   // ============================================================
 
   const ticketAge = (createdAt) => {
@@ -233,24 +268,30 @@ function Dashboard() {
       return 0;
     }
 
-    const created = new Date(createdAt);
+    const created =
+      new Date(createdAt);
 
-    if (Number.isNaN(created.getTime())) {
+    if (
+      Number.isNaN(
+        created.getTime()
+      )
+    ) {
       return 0;
     }
 
     const now = new Date();
 
-    const diff = Math.floor(
-      (now - created) /
-        (1000 * 60 * 60 * 24)
-    );
+    const diff =
+      Math.floor(
+        (now - created) /
+          (1000 * 60 * 60 * 24)
+      );
 
     return Math.max(diff, 0);
   };
 
   // ============================================================
-  // NAMA TEKNISI
+  // TECHNICIAN NAME
   // ============================================================
 
   const getTechnicianName = (
@@ -274,64 +315,66 @@ function Dashboard() {
   };
 
   // ============================================================
-  // TIKET AKTIF
+  // ACTIVE TICKETS
   // ============================================================
 
-  const activeTickets = useMemo(() => {
-    return tickets.filter(
-      (ticket) =>
-        !["Done", "Close"].includes(
-          ticket.status
-        )
-    );
-  }, [tickets]);
-
-  // ============================================================
-  // TIKET HARI INI
-  // ============================================================
-
-  const todayTicketCount = useMemo(() => {
-    const year = today.getFullYear();
-    const month = String(
-      today.getMonth() + 1
-    ).padStart(2, "0");
-    const day = String(
-      today.getDate()
-    ).padStart(2, "0");
-
-    const todayString =
-      `${year}-${month}-${day}`;
-
-    return tickets.filter((ticket) => {
-      if (!ticket.created_at) {
-        return false;
-      }
-
-      return (
-        String(ticket.created_at).slice(
-          0,
-          10
-        ) === todayString
+  const activeTickets =
+    useMemo(() => {
+      return tickets.filter(
+        (ticket) =>
+          ![
+            "Done",
+            "Close",
+          ].includes(
+            ticket.status
+          )
       );
-    }).length;
-  }, [tickets, today]);
+    }, [tickets]);
 
   // ============================================================
-  // HITUNG TIKET AKTIF PER TEKNISI
+  // TODAY TICKETS
   // ============================================================
 
-  const getTechnicianActiveTickets = (
-    technicianId
-  ) => {
-    return activeTickets.filter(
-      (ticket) =>
-        String(ticket.technician_id) ===
-        String(technicianId)
-    ).length;
-  };
+  const todayTicketCount =
+    useMemo(() => {
+      return tickets.filter(
+        (ticket) => {
+          if (!ticket.created_at) {
+            return false;
+          }
+
+          return (
+            String(
+              ticket.created_at
+            ).slice(0, 10) ===
+            todayString
+          );
+        }
+      ).length;
+    }, [
+      tickets,
+      todayString,
+    ]);
 
   // ============================================================
-  // DATA TEKNISI UNTUK DASHBOARD
+  // ACTIVE TICKETS PER TECHNICIAN
+  // ============================================================
+
+  const getTechnicianActiveTickets =
+    (technicianId) => {
+      return activeTickets.filter(
+        (ticket) =>
+          String(
+            ticket.technician_id
+          ) ===
+          String(
+            technicianId
+          )
+      ).length;
+    };
+
+  // ============================================================
+  // TECHNICIAN DASHBOARD DATA
   // ============================================================
 
   const technicianDashboardData =
@@ -361,35 +404,104 @@ function Dashboard() {
     ]);
 
   // ============================================================
-  // TOTAL TIKET BERDASARKAN STATUS
+  // STATUS COUNTS
   // ============================================================
 
-  const statusCounts = useMemo(() => {
-    const result = {
-      Pending: 0,
-      Open: 0,
-      Assigned: 0,
-      Progress: 0,
-      Done: 0,
-      Close: 0,
-    };
+  const statusCounts =
+    useMemo(() => {
+      const result = {
+        Pending: 0,
+        Open: 0,
+        Assigned: 0,
+        Progress: 0,
+        Done: 0,
+        Close: 0,
+      };
 
-    tickets.forEach((ticket) => {
-      if (
-        Object.prototype.hasOwnProperty.call(
-          result,
-          ticket.status
-        )
-      ) {
-        result[ticket.status] += 1;
-      }
-    });
+      tickets.forEach(
+        (ticket) => {
+          if (
+            Object.prototype.hasOwnProperty.call(
+              result,
+              ticket.status
+            )
+          ) {
+            result[
+              ticket.status
+            ] += 1;
+          }
+        }
+      );
 
-    return result;
-  }, [tickets]);
+      return result;
+    }, [tickets]);
 
   // ============================================================
-  // CARD DASHBOARD
+  // PRIORITY COUNTS
+  // ============================================================
+
+  const priorityCounts =
+    useMemo(() => {
+      const result = {
+        Low: 0,
+        Medium: 0,
+        High: 0,
+        Critical: 0,
+      };
+
+      tickets.forEach(
+        (ticket) => {
+          const priority =
+            String(
+              ticket.priority || ""
+            );
+
+          if (
+            Object.prototype.hasOwnProperty.call(
+              result,
+              priority
+            )
+          ) {
+            result[priority] += 1;
+          }
+        }
+      );
+
+      return result;
+    }, [tickets]);
+
+  // ============================================================
+  // UNASSIGNED
+  // ============================================================
+
+  const unassignedTickets =
+    useMemo(() => {
+      return activeTickets.filter(
+        (ticket) =>
+          !ticket.technician_id
+      ).length;
+    }, [activeTickets]);
+
+  // ============================================================
+  // SLA WARNING
+  // ============================================================
+
+  const slaWarningCount =
+    useMemo(() => {
+      return activeTickets.filter(
+        (ticket) => {
+          const age =
+            ticketAge(
+              ticket.created_at
+            );
+
+          return age >= 3;
+        }
+      ).length;
+    }, [activeTickets]);
+
+  // ============================================================
+  // STAT CARDS
   // ============================================================
 
   const statCards = [
@@ -398,28 +510,104 @@ function Dashboard() {
       title: "Total Pegawai",
       value: employees.length,
       color: "blue",
-      subtitle: "Data pegawai aktif",
+      subtitle:
+        "Pegawai aktif terdaftar",
     },
     {
       icon: "🎫",
       title: "Total Tiket",
       value: tickets.length,
       color: "purple",
-      subtitle: "Seluruh tiket",
+      subtitle:
+        "Seluruh tiket tercatat",
     },
     {
       icon: "🔧",
       title: "Tiket Aktif",
-      value: activeTickets.length,
+      value:
+        activeTickets.length,
       color: "red",
-      subtitle: "Masih membutuhkan penanganan",
+      subtitle:
+        "Masih membutuhkan penanganan",
     },
     {
       icon: "📅",
       title: "Tiket Hari Ini",
-      value: todayTicketCount,
+      value:
+        todayTicketCount,
       color: "orange",
-      subtitle: "Tiket masuk hari ini",
+      subtitle:
+        "Tiket masuk hari ini",
+    },
+  ];
+
+  // ============================================================
+  // STATUS DATA
+  // ============================================================
+
+  const statusCards = [
+    {
+      key: "Pending",
+      icon: "⏳",
+      label: "Pending",
+      className: "pending",
+    },
+    {
+      key: "Open",
+      icon: "🟢",
+      label: "Open",
+      className: "open",
+    },
+    {
+      key: "Assigned",
+      icon: "👤",
+      label: "Assigned",
+      className: "assigned",
+    },
+    {
+      key: "Progress",
+      icon: "🔧",
+      label: "Progress",
+      className: "progress",
+    },
+    {
+      key: "Done",
+      icon: "✅",
+      label: "Done",
+      className: "done",
+    },
+    {
+      key: "Close",
+      icon: "🔒",
+      label: "Close",
+      className: "close",
+    },
+  ];
+
+  // ============================================================
+  // PRIORITY DATA
+  // ============================================================
+
+  const priorityItems = [
+    {
+      key: "Low",
+      label: "Low",
+      className: "low",
+    },
+    {
+      key: "Medium",
+      label: "Medium",
+      className: "medium",
+    },
+    {
+      key: "High",
+      label: "High",
+      className: "high",
+    },
+    {
+      key: "Critical",
+      label: "Critical",
+      className: "critical",
     },
   ];
 
@@ -428,31 +616,49 @@ function Dashboard() {
   // ============================================================
 
   return (
-    <div className="page">
+    <div className="page dashboard-page">
 
       {/* ======================================================
-          HEADER
+          PAGE HEADER
       ====================================================== */}
 
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">
-            OVERVIEW
+      <div className="dashboard-page-header">
+
+        <div className="dashboard-page-heading">
+          <div className="dashboard-eyebrow">
+            IT HELPDESK • OVERVIEW
           </div>
 
           <h1>
-            Dashboard 👋
+            Dashboard
+            <span className="dashboard-heading-wave">
+              👋
+            </span>
           </h1>
 
           <p>
             Selamat datang di Portal IT Helpdesk
-            PT Bumi Siak Pusako.
+            PT Bumi Siak Pusako. Pantau kondisi
+            layanan dan tiket secara real-time.
           </p>
         </div>
 
-        <div className="date-display">
-          📅 {formattedDate}
+        <div className="dashboard-date-card">
+          <div className="dashboard-date-icon">
+            📅
+          </div>
+
+          <div>
+            <span>
+              Hari ini
+            </span>
+
+            <strong>
+              {formattedDate}
+            </strong>
+          </div>
         </div>
+
       </div>
 
       {/* ======================================================
@@ -460,21 +666,30 @@ function Dashboard() {
       ====================================================== */}
 
       {error && (
-        <div
-          className="login-error"
-          style={{
-            marginBottom: "16px",
-          }}
-        >
-          ⚠️ {error}
+        <div className="dashboard-alert">
+          <div className="dashboard-alert-icon">
+            ⚠️
+          </div>
+
+          <div>
+            <strong>
+              Dashboard tidak dapat dimuat
+            </strong>
+
+            <p>
+              {error}
+            </p>
+          </div>
         </div>
       )}
 
       {/* ======================================================
           HERO
+          Tidak ada KPI di dalam hero agar tidak berserakan.
       ====================================================== */}
 
       <section className="dashboard-hero">
+
         <img
           src={bspHero}
           alt="PT Bumi Siak Pusako"
@@ -484,228 +699,365 @@ function Dashboard() {
         <div className="dashboard-hero-overlay"></div>
 
         <div className="dashboard-hero-content">
-          <div className="dashboard-hero-badge">
-            IT HELPDESK
+
+          <div className="dashboard-hero-top">
+
+            <div className="dashboard-hero-badge">
+              <span></span>
+              IT HELPDESK SYSTEM
+            </div>
+
+            <div className="dashboard-hero-live">
+              <span></span>
+              SYSTEM ONLINE
+            </div>
+
           </div>
 
-          <h2>
-            Portal Helpdesk IT
-          </h2>
+          <div className="dashboard-hero-copy">
 
-          <p>
-            Monitoring dan pengelolaan layanan IT
-            PT Bumi Siak Pusako
-          </p>
+            <div className="dashboard-hero-kicker">
+              PT BUMI SIAK PUSAKO
+            </div>
 
-          <div className="dashboard-hero-status">
-            <span className="hero-status-dot"></span>
-            System Online
+            <h2>
+              Portal Helpdesk IT
+            </h2>
+
+            <p>
+              Satu pusat kendali untuk monitoring,
+              pengelolaan, dan penyelesaian layanan
+              IT PT Bumi Siak Pusako.
+            </p>
+
           </div>
+
         </div>
       </section>
 
       {/* ======================================================
-          STAT CARD
+          KPI UTAMA
       ====================================================== */}
 
-      <div className="stat-grid">
-        {statCards.map((card) => (
-          <StatCard
-            key={card.title}
-            icon={card.icon}
-            title={card.title}
-            value={
-              loading
-                ? "..."
-                : card.value
-            }
-            color={card.color}
-            subtitle={card.subtitle}
-          />
-        ))}
-      </div>
+      <section className="dashboard-kpi-section">
+
+        <div className="dashboard-section-heading compact-heading">
+          <div>
+            <span className="dashboard-section-label">
+              RINGKASAN
+            </span>
+
+            <h2>
+              Ringkasan Operasional
+            </h2>
+
+            <p>
+              Informasi utama kondisi layanan IT Helpdesk saat ini.
+            </p>
+          </div>
+        </div>
+
+        <div className="dashboard-stat-grid">
+
+          {statCards.map(
+            (card) => (
+              <StatCard
+                key={card.title}
+                icon={card.icon}
+                title={card.title}
+                value={
+                  loading
+                    ? "..."
+                    : card.value
+                }
+                color={card.color}
+                subtitle={
+                  card.subtitle
+                }
+              />
+            )
+          )}
+
+        </div>
+
+      </section>
 
       {/* ======================================================
           STATUS TIKET
       ====================================================== */}
 
-      <section className="content-card">
-        <div className="card-heading">
-          <div>
-            <h2>
-              📊 Status Tiket
-            </h2>
+      <section className="content-card dashboard-status-card">
 
-            <p>
-              Ringkasan seluruh tiket berdasarkan status.
-            </p>
+        <div className="dashboard-card-heading">
+
+          <div className="dashboard-card-title-group">
+
+            <div className="dashboard-section-icon blue">
+              📊
+            </div>
+
+            <div>
+              <span className="dashboard-section-label">
+                TICKETING
+              </span>
+
+              <h2>
+                Status Tiket
+              </h2>
+
+              <p>
+                Ringkasan seluruh tiket berdasarkan
+                tahapan proses penanganan.
+              </p>
+            </div>
+
           </div>
 
-          <span className="live-badge">
-            ● LIVE
+          <span className="dashboard-live-badge">
+            <span></span>
+            LIVE
           </span>
-        </div>
-
-        <div className="ticket-summary-grid">
-
-          <div className="ticket-summary-card pending">
-            <div className="summary-icon">
-              ⏳
-            </div>
-
-            <div>
-              <strong>
-                {loading
-                  ? "..."
-                  : statusCounts.Pending}
-              </strong>
-
-              <span>
-                Pending
-              </span>
-            </div>
-          </div>
-
-          <div className="ticket-summary-card open">
-            <div className="summary-icon">
-              🟢
-            </div>
-
-            <div>
-              <strong>
-                {loading
-                  ? "..."
-                  : statusCounts.Open}
-              </strong>
-
-              <span>
-                Open
-              </span>
-            </div>
-          </div>
-
-          <div className="ticket-summary-card assigned">
-            <div className="summary-icon">
-              👤
-            </div>
-
-            <div>
-              <strong>
-                {loading
-                  ? "..."
-                  : statusCounts.Assigned}
-              </strong>
-
-              <span>
-                Assigned
-              </span>
-            </div>
-          </div>
-
-          <div className="ticket-summary-card progress">
-            <div className="summary-icon">
-              🔧
-            </div>
-
-            <div>
-              <strong>
-                {loading
-                  ? "..."
-                  : statusCounts.Progress}
-              </strong>
-
-              <span>
-                Progress
-              </span>
-            </div>
-          </div>
-
-          <div className="ticket-summary-card done">
-            <div className="summary-icon">
-              ✅
-            </div>
-
-            <div>
-              <strong>
-                {loading
-                  ? "..."
-                  : statusCounts.Done}
-              </strong>
-
-              <span>
-                Done
-              </span>
-            </div>
-          </div>
-
-          <div className="ticket-summary-card close">
-            <div className="summary-icon">
-              🔒
-            </div>
-
-            <div>
-              <strong>
-                {loading
-                  ? "..."
-                  : statusCounts.Close}
-              </strong>
-
-              <span>
-                Close
-              </span>
-            </div>
-          </div>
 
         </div>
+
+        <div className="dashboard-status-grid">
+
+          {statusCards.map(
+            (item) => (
+              <div
+                className={`dashboard-status-item ${item.className}`}
+                key={item.key}
+              >
+
+                <div className="dashboard-status-icon">
+                  {item.icon}
+                </div>
+
+                <div className="dashboard-status-info">
+
+                  <strong>
+                    {loading
+                      ? "..."
+                      : statusCounts[
+                          item.key
+                        ]}
+                  </strong>
+
+                  <span>
+                    {item.label}
+                  </span>
+
+                </div>
+
+              </div>
+            )
+          )}
+
+        </div>
+
       </section>
 
       {/* ======================================================
-          TEKNISI + CHART
+          MONITORING
       ====================================================== */}
 
-      <div className="dashboard-grid">
+      <section className="dashboard-monitoring-section">
+
+        <div className="dashboard-section-heading">
+
+          <div>
+            <span className="dashboard-section-label">
+              MONITORING
+            </span>
+
+            <h2>
+              Monitoring Layanan
+            </h2>
+
+            <p>
+              Pantau kesiapan teknisi dan tiket yang membutuhkan perhatian.
+            </p>
+          </div>
+
+        </div>
+
+        <div className="dashboard-monitoring-grid">
+
+          {/* TEKNISI AKTIF */}
+
+          <div className="dashboard-monitor-card">
+
+            <div className="dashboard-monitor-icon blue">
+              👨‍💻
+            </div>
+
+            <div className="dashboard-monitor-content">
+
+              <span>
+                Teknisi Aktif
+              </span>
+
+              <strong>
+                {loading
+                  ? "..."
+                  : technicians.length}
+              </strong>
+
+              <small>
+                Teknisi online
+              </small>
+
+            </div>
+
+            <div className="dashboard-monitor-status success">
+              <span></span>
+              Online
+            </div>
+
+          </div>
+
+          {/* BELUM DITUGASKAN */}
+
+          <div className="dashboard-monitor-card">
+
+            <div className="dashboard-monitor-icon orange">
+              👤
+            </div>
+
+            <div className="dashboard-monitor-content">
+
+              <span>
+                Belum Ditugaskan
+              </span>
+
+              <strong>
+                {loading
+                  ? "..."
+                  : unassignedTickets}
+              </strong>
+
+              <small>
+                Tiket tanpa teknisi
+              </small>
+
+            </div>
+
+            <div className="dashboard-monitor-status warning">
+              <span></span>
+              Perlu perhatian
+            </div>
+
+          </div>
+
+          {/* SLA */}
+
+          <div className="dashboard-monitor-card">
+
+            <div className="dashboard-monitor-icon red">
+              🚨
+            </div>
+
+            <div className="dashboard-monitor-content">
+
+              <span>
+                SLA Perlu Perhatian
+              </span>
+
+              <strong>
+                {loading
+                  ? "..."
+                  : slaWarningCount}
+              </strong>
+
+              <small>
+                Tiket aktif ≥ 3 hari
+              </small>
+
+            </div>
+
+            <div className="dashboard-monitor-status danger">
+              <span></span>
+              Monitoring
+            </div>
+
+          </div>
+
+        </div>
+
+      </section>
+
+      {/* ======================================================
+          BEBAN TEKNISI + CHART
+      ====================================================== */}
+
+      <div className="dashboard-two-column">
 
         {/* ====================================================
             BEBAN TEKNISI
         ==================================================== */}
 
         <section className="content-card technician-card">
-          <div className="card-heading">
-            <div>
-              <h2>
-                🧑‍🔧 Beban Teknisi
-              </h2>
 
-              <p>
-                Monitoring tiket aktif setiap teknisi.
-              </p>
+          <div className="dashboard-card-heading">
+
+            <div className="dashboard-card-title-group">
+
+              <div className="dashboard-section-icon purple">
+                🧑‍🔧
+              </div>
+
+              <div>
+                <span className="dashboard-section-label">
+                  TEKNISI
+                </span>
+
+                <h2>
+                  Beban Teknisi
+                </h2>
+
+                <p>
+                  Monitoring kapasitas tiket aktif setiap teknisi.
+                </p>
+              </div>
+
             </div>
 
-            <span className="live-badge">
-              ● LIVE
+            <span className="dashboard-live-badge">
+              <span></span>
+              LIVE
             </span>
+
           </div>
 
           <div className="technician-list">
 
             {loading ? (
-              <div
-                style={{
-                  textAlign: "center",
-                  padding: "30px",
-                }}
-              >
-                Memuat data teknisi...
+              <div className="dashboard-empty-state">
+                <div>
+                  ⏳
+                </div>
+
+                <strong>
+                  Memuat data teknisi
+                </strong>
+
+                <span>
+                  Sedang mengambil data terbaru.
+                </span>
               </div>
-            ) : technicianDashboardData.length ===
-              0 ? (
-              <div
-                style={{
-                  textAlign: "center",
-                  padding: "30px",
-                }}
-              >
-                Belum ada data teknisi.
+            ) : technicianDashboardData.length === 0 ? (
+              <div className="dashboard-empty-state">
+                <div>
+                  👨‍💻
+                </div>
+
+                <strong>
+                  Belum ada teknisi
+                </strong>
+
+                <span>
+                  Data teknisi aktif belum tersedia.
+                </span>
               </div>
             ) : (
               technicianDashboardData.map(
@@ -718,9 +1070,10 @@ function Dashboard() {
 
                   const percentage =
                     Math.min(
-                      (tech.activeCount /
-                        tech.maxTickets) *
-                        100,
+                      (
+                        tech.activeCount /
+                        tech.maxTickets
+                      ) * 100,
                       100
                     );
 
@@ -733,6 +1086,7 @@ function Dashboard() {
                       className="technician-row"
                       key={tech.id}
                     >
+
                       <div className="technician-avatar">
                         {name
                           .charAt(0)
@@ -740,6 +1094,7 @@ function Dashboard() {
                       </div>
 
                       <div className="technician-info">
+
                         <strong>
                           {name}
                         </strong>
@@ -748,22 +1103,31 @@ function Dashboard() {
                           {tech.employees?.jabatan ||
                             "Teknisi IT"}
                         </span>
+
                       </div>
 
                       <div className="technician-load">
+
                         <div className="load-number">
-                          {tech.activeCount}/
-                          {tech.maxTickets}
+                          <strong>
+                            {tech.activeCount}
+                          </strong>
+
+                          <span>
+                            / {tech.maxTickets}
+                          </span>
                         </div>
 
                         <div className="load-bar">
                           <div
                             className={`load-progress ${status.className}`}
                             style={{
-                              width: `${percentage}%`,
+                              width:
+                                `${percentage}%`,
                             }}
-                          ></div>
+                          />
                         </div>
+
                       </div>
 
                       <span
@@ -771,6 +1135,7 @@ function Dashboard() {
                       >
                         {status.text}
                       </span>
+
                     </div>
                   );
                 }
@@ -778,6 +1143,7 @@ function Dashboard() {
             )}
 
           </div>
+
         </section>
 
         {/* ====================================================
@@ -785,39 +1151,41 @@ function Dashboard() {
         ==================================================== */}
 
         <section className="content-card chart-card">
-          <div className="card-heading">
-            <div>
-              <h2>
-                📈 Beban Tiket Teknisi
-              </h2>
 
-              <p>
-                Tiket aktif berdasarkan teknisi.
-              </p>
+          <div className="dashboard-card-heading">
+
+            <div className="dashboard-card-title-group">
+
+              <div className="dashboard-section-icon green">
+                📈
+              </div>
+
+              <div>
+                <span className="dashboard-section-label">
+                  ANALYTICS
+                </span>
+
+                <h2>
+                  Beban Tiket Teknisi
+                </h2>
+
+                <p>
+                  Tiket aktif berdasarkan teknisi.
+                </p>
+              </div>
+
             </div>
+
           </div>
 
           <div className="bar-chart">
 
             {loading ? (
-              <div
-                style={{
-                  width: "100%",
-                  textAlign: "center",
-                  padding: "30px",
-                }}
-              >
+              <div className="chart-empty-state">
                 Memuat chart...
               </div>
-            ) : technicianDashboardData.length ===
-              0 ? (
-              <div
-                style={{
-                  width: "100%",
-                  textAlign: "center",
-                  padding: "30px",
-                }}
-              >
+            ) : technicianDashboardData.length === 0 ? (
+              <div className="chart-empty-state">
                 Belum ada data teknisi.
               </div>
             ) : (
@@ -847,6 +1215,7 @@ function Dashboard() {
                       className="chart-column"
                       key={tech.id}
                     >
+
                       <div className="chart-value">
                         {tech.activeCount}
                       </div>
@@ -855,14 +1224,20 @@ function Dashboard() {
                         <div
                           className={`chart-bar ${chartClass}`}
                           style={{
-                            height: `${height}px`,
+                            height:
+                              `${height}px`,
                           }}
-                        ></div>
+                        />
                       </div>
 
                       <div className="chart-label">
-                        {name.split(" ")[0]}
+                        {
+                          name.split(
+                            " "
+                          )[0]
+                        }
                       </div>
+
                     </div>
                   );
                 }
@@ -872,6 +1247,7 @@ function Dashboard() {
           </div>
 
           <div className="chart-legend">
+
             <span>
               <i className="legend-dot normal"></i>
               Normal
@@ -886,36 +1262,148 @@ function Dashboard() {
               <i className="legend-dot danger"></i>
               Maksimal
             </span>
+
           </div>
+
         </section>
 
       </div>
 
       {/* ======================================================
+          PRIORITAS
+      ====================================================== */}
+
+      <section className="content-card priority-overview-card">
+
+        <div className="dashboard-card-heading">
+
+          <div className="dashboard-card-title-group">
+
+            <div className="dashboard-section-icon orange">
+              🎯
+            </div>
+
+            <div>
+              <span className="dashboard-section-label">
+                PRIORITAS
+              </span>
+
+              <h2>
+                Distribusi Prioritas
+              </h2>
+
+              <p>
+                Komposisi tiket berdasarkan tingkat prioritas.
+              </p>
+            </div>
+
+          </div>
+
+        </div>
+
+        <div className="priority-overview-grid">
+
+          {priorityItems.map(
+            (item) => {
+              const value =
+                priorityCounts[
+                  item.key
+                ];
+
+              const percentage =
+                tickets.length > 0
+                  ? (
+                      value /
+                      tickets.length
+                    ) * 100
+                  : 0;
+
+              return (
+                <div
+                  className={`priority-item ${item.className}`}
+                  key={item.key}
+                >
+
+                  <div className="priority-item-top">
+
+                    <span>
+                      {item.label}
+                    </span>
+
+                    <strong>
+                      {loading
+                        ? "..."
+                        : value}
+                    </strong>
+
+                  </div>
+
+                  <div className="priority-progress">
+                    <span
+                      style={{
+                        width:
+                          `${percentage}%`,
+                      }}
+                    />
+                  </div>
+
+                  <small>
+                    {loading
+                      ? "Memuat..."
+                      : `${percentage.toFixed(0)}% dari seluruh tiket`}
+                  </small>
+
+                </div>
+              );
+            }
+          )}
+
+        </div>
+
+      </section>
+
+      {/* ======================================================
           TIKET AKTIF
       ====================================================== */}
 
-      <section className="content-card">
-        <div className="card-heading">
-          <div>
-            <h2>
-              🎫 Tiket Aktif
-            </h2>
+      <section className="content-card dashboard-active-ticket-card">
 
-            <p>
-              Tiket yang masih membutuhkan penanganan.
-            </p>
+        <div className="dashboard-card-heading">
+
+          <div className="dashboard-card-title-group">
+
+            <div className="dashboard-section-icon red">
+              🎫
+            </div>
+
+            <div>
+              <span className="dashboard-section-label">
+                TICKETING
+              </span>
+
+              <h2>
+                Tiket Aktif
+              </h2>
+
+              <p>
+                Tiket yang masih membutuhkan penanganan tim IT.
+              </p>
+            </div>
+
           </div>
 
-          <span className="count-badge">
+          <span className="dashboard-count-badge">
             {loading
               ? "..."
               : `${activeTickets.length} Aktif`}
           </span>
+
         </div>
 
-        <div className="table-wrapper">
+        <div className="table-wrapper dashboard-table-wrapper">
+
           <table>
+
             <thead>
               <tr>
                 <th>Kode</th>
@@ -933,117 +1421,190 @@ function Dashboard() {
                 <tr>
                   <td
                     colSpan="6"
-                    style={{
-                      textAlign: "center",
-                      padding: "30px",
-                    }}
+                    className="table-state"
                   >
-                    Memuat data tiket...
+                    <div className="table-loading">
+                      <span>
+                        ⏳
+                      </span>
+
+                      Memuat data tiket...
+                    </div>
                   </td>
                 </tr>
-              ) : activeTickets.length ===
-                0 ? (
+              ) : activeTickets.length === 0 ? (
                 <tr>
                   <td
                     colSpan="6"
-                    style={{
-                      textAlign: "center",
-                      padding: "30px",
-                    }}
+                    className="table-state"
                   >
-                    Tidak ada tiket aktif.
+                    <div className="table-empty">
+
+                      <span>
+                        🎉
+                      </span>
+
+                      <strong>
+                        Tidak ada tiket aktif
+                      </strong>
+
+                      <small>
+                        Semua tiket telah ditangani atau ditutup.
+                      </small>
+
+                    </div>
                   </td>
                 </tr>
               ) : (
                 activeTickets.map(
-                  (ticket) => (
-                    <tr
-                      key={ticket.id}
-                    >
-                      <td>
-                        <strong className="code-text">
-                          {ticket.code}
-                        </strong>
-                      </td>
+                  (ticket) => {
+                    const age =
+                      ticketAge(
+                        ticket.created_at
+                      );
 
-                      <td>
-                        {ticket.title}
-                      </td>
+                    return (
+                      <tr
+                        key={
+                          ticket.id
+                        }
+                      >
 
-                      <td>
-                        {ticket.reporter ||
-                          "-"}
-                      </td>
+                        <td>
+                          <strong className="code-text">
+                            {ticket.code}
+                          </strong>
+                        </td>
 
-                      <td>
-                        {getTechnicianName(
-                          ticket.technician_id
-                        )}
-                      </td>
+                        <td>
+                          <div className="dashboard-ticket-title">
 
-                      <td>
-                        <span
-                          className={`ticket-status status-${String(
-                            ticket.status || ""
-                          )
-                            .toLowerCase()
-                            .replace(
-                              /\s+/g,
-                              "-"
-                            )}`}
-                        >
-                          {ticket.status ||
+                            <strong>
+                              {ticket.title}
+                            </strong>
+
+                            {ticket.department && (
+                              <span>
+                                {ticket.department}
+                              </span>
+                            )}
+
+                          </div>
+                        </td>
+
+                        <td>
+                          {ticket.reporter ||
                             "-"}
-                        </span>
-                      </td>
+                        </td>
 
-                      <td>
-                        <span
-                          className={
-                            ticketAge(
-                              ticket.created_at
-                            ) >= 3
-                              ? "age-danger"
-                              : "age-normal"
-                          }
-                        >
-                          {ticketAge(
-                            ticket.created_at
-                          )}{" "}
-                          hari
-                        </span>
-                      </td>
-                    </tr>
-                  )
+                        <td>
+                          <div className="dashboard-technician-cell">
+
+                            <span className="mini-avatar">
+                              {ticket.technician_id
+                                ? getTechnicianName(
+                                    ticket.technician_id
+                                  )
+                                    .charAt(0)
+                                    .toUpperCase()
+                                : "?"}
+                            </span>
+
+                            <span>
+                              {getTechnicianName(
+                                ticket.technician_id
+                              )}
+                            </span>
+
+                          </div>
+                        </td>
+
+                        <td>
+                          <span
+                            className={`ticket-status status-${String(
+                              ticket.status || ""
+                            )
+                              .toLowerCase()
+                              .replace(
+                                /\s+/g,
+                                "-"
+                              )}`}
+                          >
+                            {ticket.status ||
+                              "-"}
+                          </span>
+                        </td>
+
+                        <td>
+                          <span
+                            className={
+                              age >= 3
+                                ? "age-danger"
+                                : "age-normal"
+                            }
+                          >
+                            {age} hari
+                          </span>
+                        </td>
+
+                      </tr>
+                    );
+                  }
                 )
               )}
 
             </tbody>
+
           </table>
+
         </div>
+
       </section>
 
       {/* ======================================================
           RINGKASAN SISTEM
       ====================================================== */}
 
-      <section className="content-card">
-        <div className="card-heading">
-          <div>
-            <h2>
-              🖥️ Ringkasan Sistem
-            </h2>
+      <section className="content-card system-summary-card">
 
-            <p>
-              Kondisi data utama IT Helpdesk saat ini.
-            </p>
+        <div className="dashboard-card-heading">
+
+          <div className="dashboard-card-title-group">
+
+            <div className="dashboard-section-icon blue">
+              🖥️
+            </div>
+
+            <div>
+              <span className="dashboard-section-label">
+                SYSTEM
+              </span>
+
+              <h2>
+                Ringkasan Sistem
+              </h2>
+
+              <p>
+                Kondisi data utama IT Helpdesk saat ini.
+              </p>
+            </div>
+
           </div>
+
+          <span className="dashboard-system-online">
+            <span></span>
+            Sistem Aktif
+          </span>
+
         </div>
 
-        <div className="info-list">
+        <div className="dashboard-info-list">
 
           <div>
-            <span>👥</span>
+            <span>
+              👥
+            </span>
+
             <p>
               <strong>
                 {employees.length}
@@ -1053,7 +1614,10 @@ function Dashboard() {
           </div>
 
           <div>
-            <span>🔧</span>
+            <span>
+              🔧
+            </span>
+
             <p>
               <strong>
                 {technicians.length}
@@ -1063,7 +1627,10 @@ function Dashboard() {
           </div>
 
           <div>
-            <span>🎫</span>
+            <span>
+              🎫
+            </span>
+
             <p>
               <strong>
                 {tickets.length}
@@ -1073,7 +1640,10 @@ function Dashboard() {
           </div>
 
           <div>
-            <span>🚨</span>
+            <span>
+              🚨
+            </span>
+
             <p>
               <strong>
                 {activeTickets.length}
@@ -1083,7 +1653,33 @@ function Dashboard() {
           </div>
 
         </div>
+
       </section>
+
+      {/* ======================================================
+          FOOTER NOTE
+      ====================================================== */}
+
+      <div className="dashboard-footer-note">
+
+        <div className="dashboard-footer-note-main">
+
+          <span className="dashboard-footer-icon">
+            ✦
+          </span>
+
+          <span>
+            Data dashboard terhubung langsung dengan
+            sistem IT Helpdesk PT Bumi Siak Pusako.
+          </span>
+
+        </div>
+
+        <span className="dashboard-footer-online">
+          ● LIVE DATA
+        </span>
+
+      </div>
 
     </div>
   );
