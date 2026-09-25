@@ -1143,3 +1143,448 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* ============================================================
+   BSP CORPORATE UI — VISUAL REFINEMENT
+   Fokus: clean, formal, enterprise, minim penggunaan dekorasi
+   ============================================================ */
+
+:root {
+  --bsp-navy: #123b63;
+  --bsp-blue: #1769aa;
+  --bsp-blue-soft: #edf5fb;
+  --bsp-ink: #1f2937;
+  --bsp-muted: #64748b;
+  --bsp-border: #dbe3ea;
+  --bsp-surface: #ffffff;
+  --bsp-page: #f5f7fa;
+  --bsp-sidebar: #102f4d;
+  --bsp-sidebar-2: #0d2943;
+  --bsp-sidebar-text: #d7e2ec;
+  --bsp-sidebar-muted: #8fa6bb;
+  --bsp-success: #16794c;
+  --bsp-danger: #b42318;
+  --bsp-warning: #9a6700;
+  --bsp-radius: 8px;
+  --bsp-shadow: 0 1px 2px rgba(15, 23, 42, 0.05),
+    0 8px 24px rgba(15, 23, 42, 0.04);
+}
+
+html {
+  background: var(--bsp-page);
+}
+
+body {
+  background: var(--bsp-page);
+  color: var(--bsp-ink);
+  font-family:
+    Inter,
+    ui-sans-serif,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    Helvetica,
+    Arial,
+    sans-serif;
+  font-size: 14px;
+  letter-spacing: -0.005em;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ------------------------------------------------------------
+   GLOBAL FOCUS
+   ------------------------------------------------------------ */
+
+:focus-visible {
+  outline: 2px solid rgba(23, 105, 170, 0.55);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------
+   SIDEBAR
+   ------------------------------------------------------------ */
+
+.sidebar {
+  background:
+    linear-gradient(
+      180deg,
+      var(--bsp-sidebar) 0%,
+      var(--bsp-sidebar-2) 100%
+    );
+  color: var(--bsp-sidebar-text);
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 8px 0 24px rgba(15, 23, 42, 0.08);
+}
+
+.sidebar-brand {
+  min-height: 76px;
+  padding: 16px 18px;
+  box-sizing: border-box;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.brand-logos {
+  gap: 8px;
+}
+
+.brand-logos img {
+  max-height: 31px;
+  width: auto;
+  object-fit: contain;
+}
+
+.brand-text {
+  gap: 2px;
+}
+
+.brand-text strong {
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+}
+
+.brand-text span {
+  color: #9fb2c4;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+/* Account information */
+.sidebar-account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 12px 12px;
+  padding: 10px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.sidebar-account-avatar {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: #1b5d8f;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sidebar-account-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-account-copy strong {
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1.35;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.sidebar-account-copy span {
+  color: #9fb2c4;
+  font-size: 10px;
+  line-height: 1.3;
+  text-transform: capitalize;
+}
+
+/* Navigation */
+.sidebar-menu {
+  padding: 4px 10px 14px;
+}
+
+.menu-section-title {
+  margin: 17px 10px 7px;
+  color: #7892a9;
+  font-size: 9px;
+  line-height: 1.2;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+}
+
+.sidebar-item {
+  min-height: 38px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  margin: 2px 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #b8c8d7;
+  font-size: 12px;
+  font-weight: 550;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.sidebar-item:hover {
+  background: rgba(255, 255, 255, 0.055);
+  color: #ffffff;
+}
+
+.sidebar-item.active {
+  background: rgba(40, 126, 190, 0.22);
+  border-color: rgba(117, 181, 226, 0.18);
+  color: #ffffff;
+  font-weight: 650;
+}
+
+.sidebar-item.parent-active {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.menu-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #8eabc2;
+}
+
+.sidebar-item:hover .menu-icon,
+.sidebar-item.active .menu-icon,
+.sidebar-item.parent-active .menu-icon {
+  color: #c9e3f7;
+}
+
+.arrow {
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #7793aa;
+}
+
+.submenu {
+  position: relative;
+  margin: 1px 0 5px 14px;
+  padding: 1px 0 1px 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.11);
+}
+
+.submenu .sidebar-item {
+  min-height: 34px;
+  padding: 7px 9px;
+  margin: 1px 0;
+  color: #9fb3c5;
+  font-size: 11.5px;
+}
+
+.submenu .sidebar-item:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.submenu .sidebar-item.active {
+  color: #ffffff;
+  background: rgba(40, 126, 190, 0.19);
+  border-color: transparent;
+}
+
+.sidebar-bottom {
+  padding: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.system-status {
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.system-status strong {
+  color: #dbe8f2;
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.system-status small {
+  color: #7891a7;
+  font-size: 9.5px;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 3px rgba(53, 171, 112, 0.12);
+}
+
+.copyright-sidebar {
+  margin-top: 9px;
+  color: #688198;
+  font-size: 9px;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------
+   LOGIN / LOADING
+   ------------------------------------------------------------ */
+
+.login-page {
+  background:
+    linear-gradient(
+      180deg,
+      #f7f9fb 0%,
+      #eef3f7 100%
+    );
+}
+
+.login-card {
+  border: 1px solid var(--bsp-border);
+  border-radius: 10px;
+  box-shadow: var(--bsp-shadow);
+  background: #ffffff;
+}
+
+.login-heading h1 {
+  color: var(--bsp-navy);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.login-heading p {
+  color: var(--bsp-muted);
+}
+
+.app-loading-mark {
+  width: 38px;
+  height: 38px;
+  margin: 0 auto 16px;
+  border: 1px solid #d5e2ec;
+  border-radius: 8px;
+  background: #f5f9fc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.app-loading-mark span {
+  width: 4px;
+  height: 14px;
+  border-radius: 2px;
+  background: #1769aa;
+  animation: bspLoading 1s ease-in-out infinite;
+}
+
+.app-loading-mark span:nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+.app-loading-mark span:nth-child(3) {
+  animation-delay: 0.24s;
+}
+
+@keyframes bspLoading {
+  0%,
+  100% {
+    transform: scaleY(0.65);
+    opacity: 0.45;
+  }
+
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------
+   GENERIC ENTERPRISE SURFACES
+   ------------------------------------------------------------ */
+
+.card,
+.panel,
+.content-card,
+.table-card,
+.form-card,
+.dashboard-card {
+  border-radius: var(--bsp-radius);
+  border-color: var(--bsp-border);
+  box-shadow: var(--bsp-shadow);
+}
+
+input,
+select,
+textarea {
+  border-radius: 7px;
+  border-color: #cfd9e3;
+  background: #ffffff;
+  color: #1f2937;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #6d9fc2;
+  box-shadow: 0 0 0 3px rgba(23, 105, 170, 0.08);
+}
+
+@media (max-width: 900px) {
+  .sidebar-account {
+    margin-left: 10px;
+    margin-right: 10px;
+  }
+}
+
+@media (max-width: 640px) {
+  .sidebar-brand {
+    min-height: 68px;
+    padding: 13px 14px;
+  }
+
+  .sidebar-account {
+    margin: 10px 9px;
+  }
+
+  .sidebar-menu {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .menu-section-title {
+    margin-left: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-loading-mark span {
+    animation: none;
+  }
+}

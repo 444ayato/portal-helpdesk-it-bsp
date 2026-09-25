@@ -294,7 +294,7 @@ function LogPhone() {
             PHONEBOOK
           </div>
 
-          <h1>📋 Log Telepon</h1>
+          <h1>Log Telepon</h1>
 
           <p>
             Riwayat seluruh aktivitas telepon.

@@ -684,7 +684,7 @@ function PhoneInOut() {
           </div>
 
           <h1>
-            📞 Phone In / Out
+            Phone In / Out
           </h1>
 
           <p>

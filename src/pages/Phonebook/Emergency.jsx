@@ -395,7 +395,7 @@ function Emergency() {
             PHONEBOOK
           </div>
 
-          <h1>🚨 Emergency</h1>
+          <h1>Emergency</h1>
 
           <p>
             Daftar kontak emergency dan

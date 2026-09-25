@@ -1,66 +1,63 @@
 import { supabase } from "./supabaseClient";
 
-export async function getCurrentUserRole() {
+export async function getCurrentUserRole(user = null) {
   try {
+    let currentUser = user;
 
-    const {
-      data: {
-        user,
-      },
-      error: userError,
-    } =
-      await supabase.auth.getUser();
+    if (!currentUser?.id) {
+      const {
+        data: {
+          user: authUser,
+        },
+        error: userError,
+      } = await supabase.auth.getUser();
 
-    if (userError) {
+      if (userError) {
+        console.error(
+          "Get authenticated user error:",
+          userError
+        );
 
-      console.error(
-        "Gagal mengambil user:",
-        userError
-      );
+        return null;
+      }
 
-      return null;
+      currentUser = authUser;
     }
 
-    if (!user?.id) {
+    if (!currentUser?.id) {
       return null;
     }
 
     const {
       data,
       error,
-    } =
-      await supabase
-        .from("user_roles")
-        .select("role")
-        .eq(
-          "user_id",
-          user.id
-        )
-        .maybeSingle();
+    } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", currentUser.id)
+      .maybeSingle();
 
     if (error) {
-
       console.error(
-        "Gagal mengambil role:",
+        "Get user role error:",
         error
       );
 
       return null;
     }
 
-    const role =
-      data?.role;
+    const role = data?.role;
 
-    return role
-      ? String(role)
-          .trim()
-          .toLowerCase()
-      : null;
+    if (!role) {
+      return "user";
+    }
 
+    return String(role)
+      .trim()
+      .toLowerCase();
   } catch (error) {
-
     console.error(
-      "getCurrentUserRole error:",
+      "User role helper error:",
       error
     );
 

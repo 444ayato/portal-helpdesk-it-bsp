@@ -1,4 +1,5 @@
 import Sidebar from "./Sidebar";
+import SidebarUser from "./SidebarUser";
 import Header from "./Header";
 
 function Layout({
@@ -15,38 +16,39 @@ function Layout({
     }
   };
 
+  const normalizedRole =
+    String(userRole || "user")
+      .trim()
+      .toLowerCase();
+
+  const isAdmin =
+    normalizedRole === "admin";
+
   return (
     <div className="app-layout">
-      {/* =====================================================
-          SIDEBAR
-      ===================================================== */}
-
-      <Sidebar
-        currentPage={currentPage}
-        setCurrentPage={setCurrentPage}
-        currentUser={currentUser}
-        userRole={userRole}
-      />
-
-      {/* =====================================================
-          MAIN AREA
-      ===================================================== */}
+      {isAdmin ? (
+        <Sidebar
+          currentPage={currentPage}
+          setCurrentPage={setCurrentPage}
+          currentUser={currentUser}
+          userRole={normalizedRole}
+        />
+      ) : (
+        <SidebarUser
+          currentPage={currentPage}
+          setCurrentPage={setCurrentPage}
+          currentUser={currentUser}
+          userRole={normalizedRole}
+        />
+      )}
 
       <div className="main-wrapper">
-        {/* ===================================================
-            HEADER
-        =================================================== */}
-
         <Header
           onLogout={onLogout}
           onNavigate={handleNavigate}
           currentUser={currentUser}
-          userRole={userRole}
+          userRole={normalizedRole}
         />
-
-        {/* ===================================================
-            CONTENT
-        =================================================== */}
 
         <main className="main-content">
           <div className="content-shell">
@@ -54,14 +56,13 @@ function Layout({
           </div>
         </main>
 
-        {/* ===================================================
-            FOOTER
-        =================================================== */}
-
         <footer className="main-footer">
           <div className="footer-inner">
             <div className="footer-brand">
-              <span className="footer-status-dot"></span>
+              <span
+                className="footer-status-dot"
+                aria-hidden="true"
+              />
 
               <span>
                 IT Helpdesk System
@@ -73,7 +74,9 @@ function Layout({
             </div>
 
             <div className="footer-version">
-              Helpdesk Portal
+              {isAdmin
+                ? "Administrator Portal"
+                : "User Portal"}
             </div>
           </div>
         </footer>

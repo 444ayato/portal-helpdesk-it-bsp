@@ -10,12 +10,186 @@ function Sidebar({
 }) {
   const [phoneOpen, setPhoneOpen] = useState(true);
   const [ticketOpen, setTicketOpen] = useState(true);
+  const [employeeOpen, setEmployeeOpen] = useState(true);
 
-  const normalizedRole = String(userRole || "")
-    .trim()
-    .toLowerCase();
+  const DashboardIcon = () => (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <rect
+        x="3"
+        y="3"
+        width="7"
+        height="7"
+        rx="1.5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
+      <rect
+        x="14"
+        y="3"
+        width="7"
+        height="7"
+        rx="1.5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
+      <rect
+        x="3"
+        y="14"
+        width="7"
+        height="7"
+        rx="1.5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
+      <rect
+        x="14"
+        y="14"
+        width="7"
+        height="7"
+        rx="1.5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
+    </svg>
+  );
 
-  const isAdmin = normalizedRole === "admin";
+  const PhoneIcon = () => (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M6.6 3.5L9.2 2.8C9.8 2.6 10.4 2.9 10.7 3.4L12 6.2C12.3 6.8 12.2 7.4 11.7 7.8L9.9 9.3C10.8 11.2 12.4 12.8 14.3 13.7L15.8 11.9C16.2 11.4 16.8 11.3 17.4 11.6L20.2 12.9C20.7 13.2 21 13.8 20.8 14.4L20.1 17C19.8 18.2 18.7 19 17.5 18.9C10.7 18.2 5.8 13.3 5.1 6.5C5 5.3 5.8 4.2 6.6 3.5Z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+
+  const TicketIcon = () => (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M20 13.2V6.8C20 5.8 19.2 5 18.2 5H5.8C4.8 5 4 5.8 4 6.8V13.2C5.1 13.2 6 14.1 6 15.2C6 16.3 5.1 17.2 4 17.2V17.2C4 18.2 4.8 19 5.8 19H18.2C19.2 19 20 18.2 20 17.2V17.2C18.9 17.2 18 16.3 18 15.2C18 14.1 18.9 13.2 20 13.2Z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9 8.5H15"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M9 12H15"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M9 15.5H12.5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+
+  const EmployeeIcon = () => (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M16 21V19C16 16.7909 14.2091 15 12 15H7C4.79086 15 3 16.7909 3 19V21"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <circle
+        cx="9.5"
+        cy="8"
+        r="3.5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
+      <path
+        d="M16 11C17.6569 11 19 9.65685 19 8C19 6.34315 17.6569 5 16 5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M21 21V19C21 17.1362 19.7326 15.5689 18 15.1"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+
+  const ChevronDownIcon = () => (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M7 10L12 15L17 10"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+
+  const ChevronUpIcon = () => (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M7 14L12 9L17 14"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 
   const menuItem = (id, icon, label) => (
     <button
@@ -25,7 +199,11 @@ function Sidebar({
       }`}
       onClick={() => setCurrentPage(id)}
     >
-      <span className="menu-icon">{icon}</span>
+      {icon ? (
+        <span className="menu-icon" aria-hidden="true">
+          {icon}
+        </span>
+      ) : null}
 
       <span>{label}</span>
     </button>
@@ -33,26 +211,21 @@ function Sidebar({
 
   const isPhoneSectionActive =
     String(currentPage || "").includes("phone") ||
-    [
-      "pegawai",
-      "sekretaris",
-      "emergency",
-    ].includes(currentPage);
+    currentPage === "emergency";
 
   const isTicketSectionActive =
     String(currentPage || "").includes("tiket") ||
     String(currentPage || "").includes("ticket") ||
-    [
-      "petugas",
-      "inbox",
-      "laporan-tiket",
-    ].includes(currentPage);
+    ["inbox", "laporan-tiket"].includes(currentPage);
+
+  const isEmployeeSectionActive =
+    ["pegawai", "sekretaris", "petugas"].includes(
+      currentPage
+    );
 
   return (
     <aside className="sidebar">
-      {/* =========================
-          BRAND
-      ========================= */}
+      {/* BRAND */}
       <div className="sidebar-brand">
         <div className="brand-logos">
           <img
@@ -68,46 +241,33 @@ function Sidebar({
 
         <div className="brand-text">
           <strong>IT HELPDESK</strong>
-
           <span>PT Bumi Siak Pusako</span>
         </div>
       </div>
 
-      {/* =========================
-          CURRENT USER
-      ========================= */}
-      <div
-        style={{
-          padding: "12px 16px",
-          margin: "0 10px 10px",
-          borderRadius: "10px",
-          background: "rgba(255, 255, 255, 0.06)",
-          fontSize: "12px",
-        }}
-      >
+      {/* ACCOUNT */}
+      <div className="sidebar-account">
         <div
-          style={{
-            fontWeight: "600",
-            marginBottom: "4px",
-            overflowWrap: "anywhere",
-          }}
+          className="sidebar-account-avatar"
+          aria-hidden="true"
         >
-          {currentUser?.email || "User"}
+          {(currentUser?.email || "U")
+            .charAt(0)
+            .toUpperCase()}
         </div>
 
-        <div
-          style={{
-            opacity: 0.7,
-            textTransform: "capitalize",
-          }}
-        >
-          Role: {userRole || "unknown"}
+        <div className="sidebar-account-copy">
+          <strong>
+            {currentUser?.email || "User"}
+          </strong>
+
+          <span>
+            {userRole || "User"}
+          </span>
         </div>
       </div>
 
-      {/* =========================
-          MENU
-      ========================= */}
+      {/* MENU */}
       <div className="sidebar-menu">
         <div className="menu-section-title">
           MENU UTAMA
@@ -116,13 +276,11 @@ function Sidebar({
         {/* DASHBOARD */}
         {menuItem(
           "dashboard",
-          "📊",
+          <DashboardIcon />,
           "Dashboard"
         )}
 
-        {/* =========================
-            PHONEBOOK
-        ========================= */}
+        {/* PHONEBOOK */}
         <button
           type="button"
           className={`sidebar-item ${
@@ -136,7 +294,12 @@ function Sidebar({
           aria-expanded={phoneOpen}
           aria-controls="phonebook-submenu"
         >
-          <span className="menu-icon">📞</span>
+          <span
+            className="menu-icon"
+            aria-hidden="true"
+          >
+            <PhoneIcon />
+          </span>
 
           <span>Phonebook</span>
 
@@ -144,7 +307,11 @@ function Sidebar({
             className="arrow"
             aria-hidden="true"
           >
-            {phoneOpen ? "⌃" : "⌄"}
+            {phoneOpen ? (
+              <ChevronUpIcon />
+            ) : (
+              <ChevronDownIcon />
+            )}
           </span>
         </button>
 
@@ -155,39 +322,25 @@ function Sidebar({
           >
             {menuItem(
               "phone-in-out",
-              "☎️",
+              null,
               "Phone In / Out"
             )}
 
             {menuItem(
               "log-phone",
-              "📋",
+              null,
               "Log Telepon"
             )}
 
             {menuItem(
-              "pegawai",
-              "👨‍💼",
-              "Pegawai"
-            )}
-
-            {menuItem(
-              "sekretaris",
-              "👩‍💼",
-              "Sekretaris"
-            )}
-
-            {menuItem(
               "emergency",
-              "🚨",
+              null,
               "Emergency"
             )}
           </div>
         )}
 
-        {/* =========================
-            TICKETING
-        ========================= */}
+        {/* TICKETING */}
         <button
           type="button"
           className={`sidebar-item ${
@@ -201,7 +354,12 @@ function Sidebar({
           aria-expanded={ticketOpen}
           aria-controls="ticketing-submenu"
         >
-          <span className="menu-icon">🎫</span>
+          <span
+            className="menu-icon"
+            aria-hidden="true"
+          >
+            <TicketIcon />
+          </span>
 
           <span>Ticketing</span>
 
@@ -209,7 +367,11 @@ function Sidebar({
             className="arrow"
             aria-hidden="true"
           >
-            {ticketOpen ? "⌃" : "⌄"}
+            {ticketOpen ? (
+              <ChevronUpIcon />
+            ) : (
+              <ChevronDownIcon />
+            )}
           </span>
         </button>
 
@@ -220,72 +382,99 @@ function Sidebar({
           >
             {menuItem(
               "semua-tiket",
-              "🎫",
+              null,
               "Semua Tiket"
             )}
 
             {menuItem(
-              "petugas",
-              "🧑‍🔧",
-              "Petugas"
-            )}
-
-            {menuItem(
               "log-ticket",
-              "📝",
+              null,
               "Log Ticket"
             )}
 
             {menuItem(
               "laporan-tiket",
-              "📨",
+              null,
               "Laporan Tiket"
             )}
 
             {menuItem(
               "inbox",
-              "📥",
+              null,
               "Inbox"
             )}
           </div>
         )}
 
-        {/* =========================
-            ADMINISTRATOR
-        ========================= */}
-        {isAdmin && (
-          <>
-            <div
-              className="menu-section-title"
-              style={{
-                marginTop: "20px",
-              }}
-            >
-              ADMINISTRATOR
-            </div>
+        {/* DATA PEGAWAI */}
+        <button
+          type="button"
+          className={`sidebar-item ${
+            isEmployeeSectionActive
+              ? "parent-active"
+              : ""
+          }`}
+          onClick={() =>
+            setEmployeeOpen((value) => !value)
+          }
+          aria-expanded={employeeOpen}
+          aria-controls="employee-submenu"
+        >
+          <span
+            className="menu-icon"
+            aria-hidden="true"
+          >
+            <EmployeeIcon />
+          </span>
+
+          <span>Data Pegawai</span>
+
+          <span
+            className="arrow"
+            aria-hidden="true"
+          >
+            {employeeOpen ? (
+              <ChevronUpIcon />
+            ) : (
+              <ChevronDownIcon />
+            )}
+          </span>
+        </button>
+
+        {employeeOpen && (
+          <div
+            id="employee-submenu"
+            className="submenu"
+          >
+            {menuItem(
+              "pegawai",
+              null,
+              "Pegawai"
+            )}
 
             {menuItem(
-              "admin-technicians",
-              "🧑‍🔧",
-              "Kelola Teknisi"
+              "sekretaris",
+              null,
+              "Sekretaris"
             )}
-          </>
+
+            {menuItem(
+              "petugas",
+              null,
+              "Petugas"
+            )}
+          </div>
         )}
       </div>
 
-      {/* =========================
-          SIDEBAR BOTTOM
-      ========================= */}
+      {/* BOTTOM STATUS */}
       <div className="sidebar-bottom">
         <div className="system-status">
           <span className="status-dot"></span>
 
           <div>
             <strong>System Online</strong>
-
-            <small>
-              IT Helpdesk aktif
-            </small>
+            <small>IT Helpdesk aktif</small>
           </div>
         </div>
 

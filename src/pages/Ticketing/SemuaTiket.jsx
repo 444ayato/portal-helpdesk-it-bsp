@@ -3,7 +3,7 @@ import Modal from "../../components/Modal";
 import { supabase } from "../../lib/supabaseClient";
 
 // ============================================================
-// KONSTANTA
+// KONSTANTA TICKETING
 // ============================================================
 
 const ticketAreas = [
@@ -31,92 +31,41 @@ const STATUS_FLOW = [
   "Close",
 ];
 
-const ACTIVE_STATUSES = [
-  "Pending",
-  "Open",
-  "Assigned",
-  "Progress",
+// ============================================================
+// DEPARTMENT BSP
+// ============================================================
+// Daftar ini menggunakan fungsi/departemen yang terdokumentasi
+// dalam struktur organisasi BSP yang tersedia untuk publik,
+// serta mempertahankan Finance dan ICT karena dua nilai tersebut
+// memang sudah digunakan pada data employees saat ini.
+//
+// Jika nomenklatur resmi BSP diperbarui, daftar ini dapat
+// disesuaikan tanpa mengubah alur ticketing.
+//
+// ============================================================
+
+const BSP_DEPARTMENTS = [
+  "Corporate Secretary",
+  "Drilling and Workover",
+  "External Affairs",
+  "Exploration",
+  "Exploitation",
+  "Finance",
+  "Finance, Information, Communication, and Technology",
+  "Human Capital Management",
+  "ICT",
+  "Internal Audit",
+  "Operation Support",
+  "Production Operation",
+  "Quality, Health, Safety, and Environment",
+  "Strategy, Planning, and Risk Management",
+  "Supply Chain Management",
 ];
 
-
-// ============================================================
-// HELPER
-// ============================================================
-
-const isValidUUID = (value) => {
-  if (!value) {
-    return false;
-  }
-
-  const uuidRegex =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-  return uuidRegex.test(String(value));
-};
-
-
-const getFriendlyError = (error, fallback) => {
-  if (!error) {
-    return fallback;
-  }
-
-  const message = String(error.message || "").toLowerCase();
-
-  if (message.includes("user harus login")) {
-    return "Sesi login tidak ditemukan. Silakan login kembali.";
-  }
-
-  if (message.includes("transisi status tidak valid")) {
-    return (
-      "Perubahan status tidak valid. " +
-      "Status hanya dapat maju satu tahap sesuai alur Pending → Open → Assigned → Progress → Done → Close."
-    );
-  }
-
-  if (message.includes("membutuhkan teknisi")) {
-    return "Teknisi wajib dipilih untuk status tersebut.";
-  }
-
-  if (message.includes("tidak dapat diedit")) {
-    return "Tiket yang sudah Close tidak dapat diedit.";
-  }
-
-  if (message.includes("kode tiket tidak dapat diubah")) {
-    return "Kode tiket tidak dapat diubah.";
-  }
-
-  if (message.includes("pembuat tiket tidak dapat diubah")) {
-    return "Pembuat tiket tidak dapat diubah.";
-  }
-
-  if (message.includes("waktu pembuatan tiket tidak dapat diubah")) {
-    return "Waktu pembuatan tiket tidak dapat diubah.";
-  }
-
-  if (message.includes("status tiket tidak valid")) {
-    return "Status tiket tidak valid.";
-  }
-
-  if (
-    message.includes("duplicate") ||
-    message.includes("unique constraint") ||
-    message.includes("tickets_code_unique_idx")
-  ) {
-    return "Kode tiket bentrok. Silakan coba simpan tiket kembali.";
-  }
-
-  return fallback;
-};
-
-
-// ============================================================
-// COMPONENT
-// ============================================================
-
 function SemuaTiket() {
-  // ==========================================================
+  // ============================================================
   // STATE
-  // ==========================================================
+  // ============================================================
 
   const [tickets, setTickets] = useState([]);
   const [employees, setEmployees] = useState([]);
@@ -130,16 +79,17 @@ function SemuaTiket() {
 
   const [search, setSearch] = useState("");
 
+  // Kartu status yang sedang dipilih untuk memfilter tabel.
+  const [selectedStatus, setSelectedStatus] = useState("Total");
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-
-  // ==========================================================
+  // ============================================================
   // FORM
-  // ==========================================================
+  // ============================================================
 
   const emptyForm = {
     title: "",
@@ -153,39 +103,43 @@ function SemuaTiket() {
     description: "",
   };
 
+  const [form, setForm] = useState(emptyForm);
 
-  const getDefaultForm = () => ({
-    ...emptyForm,
-    priority: priorities.includes("Medium")
-      ? "Medium"
-      : priorities[0] || "Medium",
-    status: "Pending",
-  });
+  // ============================================================
+  // UUID VALIDATOR
+  // ============================================================
 
+  const isValidUUID = (value) => {
+    if (!value) {
+      return false;
+    }
 
-  const [form, setForm] = useState(getDefaultForm());
+    const uuidRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+    return uuidRegex.test(String(value));
+  };
 
-  // ==========================================================
-  // STATUS
-  // ==========================================================
+  // ============================================================
+  // STATUS HELPER
+  // ============================================================
 
   const getStatusIndex = (status) => {
     return STATUS_FLOW.indexOf(status);
   };
 
+  const getNextStatus = (currentStatus) => {
+    const currentIndex = getStatusIndex(currentStatus);
 
-  const getAllowedNextStatuses = (currentStatus) => {
-    const index = getStatusIndex(currentStatus);
-
-    if (index < 0) {
-      return [];
+    if (
+      currentIndex < 0 ||
+      currentIndex >= STATUS_FLOW.length - 1
+    ) {
+      return null;
     }
 
-    // Current status + tepat satu status berikutnya.
-    return STATUS_FLOW.slice(index, index + 2);
+    return STATUS_FLOW[currentIndex + 1];
   };
-
 
   const isTechnicianRequired = (status) => {
     return [
@@ -196,13 +150,74 @@ function SemuaTiket() {
     ].includes(status);
   };
 
+  const isTechnicianAllowed = (status) => {
+    return isTechnicianRequired(status);
+  };
 
-  // ==========================================================
+  const getStatusDescription = (status) => {
+    switch (status) {
+      case "Pending":
+        return "Tiket baru masuk dan belum diproses.";
+
+      case "Open":
+        return "Tiket sudah dibuka untuk ditangani, tetapi belum ditugaskan ke teknisi.";
+
+      case "Assigned":
+        return "Tiket sudah ditugaskan kepada teknisi.";
+
+      case "Progress":
+        return "Teknisi sedang mengerjakan tiket.";
+
+      case "Done":
+        return "Pekerjaan sudah selesai dan menunggu penutupan tiket.";
+
+      case "Close":
+        return "Tiket sudah ditutup.";
+
+      default:
+        return "";
+    }
+  };
+
+  // ============================================================
+  // DEFAULT FORM
+  // ============================================================
+
+  const getDefaultForm = () => ({
+    ...emptyForm,
+    priority: "Medium",
+    status: "Pending",
+  });
+
+  // ============================================================
+  // DEPARTMENT OPTIONS
+  // ============================================================
+  //
+  // Daftar master BSP menjadi dasar dropdown.
+  //
+  // Jika ada department lama di tiket yang tidak ada di master,
+  // tetap ditampilkan saat edit agar data lama tidak hilang.
+  //
+  // ============================================================
+
+  const departmentOptions = useMemo(() => {
+    const values = [...BSP_DEPARTMENTS];
+
+    if (form.department?.trim()) {
+      values.push(form.department.trim());
+    }
+
+    return [...new Set(values)].sort((a, b) =>
+      a.localeCompare(b, "id")
+    );
+  }, [form.department]);
+
+  // ============================================================
   // FETCH TICKETS
-  // ==========================================================
+  // ============================================================
 
   const fetchTickets = async () => {
-    const { data, error: fetchError } = await supabase
+    const { data, error } = await supabase
       .from("tickets")
       .select(`
         id,
@@ -225,8 +240,11 @@ function SemuaTiket() {
         ascending: false,
       });
 
-    if (fetchError) {
-      console.error("Gagal mengambil data tiket:", fetchError);
+    if (error) {
+      console.error(
+        "Gagal mengambil data tiket:",
+        error
+      );
 
       setError(
         "Gagal mengambil data tiket dari database. Silakan coba lagi."
@@ -239,13 +257,12 @@ function SemuaTiket() {
     setTickets(data || []);
   };
 
-
-  // ==========================================================
+  // ============================================================
   // FETCH EMPLOYEES
-  // ==========================================================
+  // ============================================================
 
   const fetchEmployees = async () => {
-    const { data, error: fetchError } = await supabase
+    const { data, error } = await supabase
       .from("employees")
       .select(`
         id,
@@ -261,8 +278,11 @@ function SemuaTiket() {
         ascending: true,
       });
 
-    if (fetchError) {
-      console.error("Gagal mengambil data pegawai:", fetchError);
+    if (error) {
+      console.error(
+        "Gagal mengambil data pegawai:",
+        error
+      );
 
       setError(
         "Gagal mengambil data pegawai. Silakan coba lagi."
@@ -275,13 +295,18 @@ function SemuaTiket() {
     setEmployees(data || []);
   };
 
-
-  // ==========================================================
+  // ============================================================
   // FETCH TECHNICIANS
-  // ==========================================================
+  // ============================================================
+  //
+  // HANYA mengambil dari tabel technicians yang aktif.
+  //
+  // Jadi pegawai biasa tidak otomatis muncul sebagai teknisi.
+  //
+  // ============================================================
 
   const fetchTechnicians = async () => {
-    const { data, error: fetchError } = await supabase
+    const { data, error } = await supabase
       .from("technicians")
       .select(`
         id,
@@ -303,8 +328,11 @@ function SemuaTiket() {
         ascending: true,
       });
 
-    if (fetchError) {
-      console.error("Gagal mengambil data teknisi:", fetchError);
+    if (error) {
+      console.error(
+        "Gagal mengambil data teknisi:",
+        error
+      );
 
       setError(
         "Gagal mengambil data teknisi. Silakan coba lagi."
@@ -314,17 +342,25 @@ function SemuaTiket() {
       return;
     }
 
-    setTechnicians(data || []);
+    // Filter tambahan:
+    // 1. technicians harus aktif
+    // 2. harus punya employee_id
+    // 3. harus punya relasi employee
+    const activeTechnicians = (data || []).filter(
+      (technician) =>
+        technician?.is_active === true &&
+        technician?.employee_id &&
+        technician?.employees
+    );
+
+    setTechnicians(activeTechnicians);
   };
 
-
-  // ==========================================================
+  // ============================================================
   // LOAD DATA
-  // ==========================================================
+  // ============================================================
 
   useEffect(() => {
-    let mounted = true;
-
     const loadData = async () => {
       setLoading(true);
       setError("");
@@ -335,49 +371,49 @@ function SemuaTiket() {
         fetchTechnicians(),
       ]);
 
-      if (mounted) {
-        setLoading(false);
-      }
+      setLoading(false);
     };
 
     loadData();
-
-    return () => {
-      mounted = false;
-    };
   }, []);
 
-
-  // ==========================================================
+  // ============================================================
   // FILTER
-  // ==========================================================
+  // ============================================================
 
   const filtered = useMemo(() => {
     const keyword = search.trim().toLowerCase();
 
-    if (!keyword) {
-      return tickets;
+    let result = tickets;
+
+    // Total = semua tiket.
+    // Kartu status = hanya tiket dengan status tersebut.
+    if (selectedStatus !== "Total") {
+      result = result.filter(
+        (ticket) => ticket.status === selectedStatus
+      );
     }
 
-    return tickets.filter((ticket) =>
-      Object.values(ticket)
-        .map((value) => {
-          if (value === null || value === undefined) {
-            return "";
-          }
+    if (!keyword) {
+      return result;
+    }
 
-          return String(value);
-        })
+    return result.filter((ticket) =>
+      Object.values(ticket)
+        .map((value) =>
+          value === null || value === undefined
+            ? ""
+            : String(value)
+        )
         .join(" ")
         .toLowerCase()
         .includes(keyword)
     );
-  }, [tickets, search]);
+  }, [tickets, search, selectedStatus]);
 
-
-  // ==========================================================
+  // ============================================================
   // UMUR TIKET
-  // ==========================================================
+  // ============================================================
 
   const getAge = (createdAt) => {
     if (!createdAt) {
@@ -400,21 +436,18 @@ function SemuaTiket() {
     );
   };
 
-
-  // ==========================================================
+  // ============================================================
   // STATUS COUNT
-  // ==========================================================
+  // ============================================================
 
-  const statusCount = (status) => {
-    return tickets.filter(
+  const statusCount = (status) =>
+    tickets.filter(
       (ticket) => ticket.status === status
     ).length;
-  };
 
-
-  // ==========================================================
+  // ============================================================
   // SUMMARY
-  // ==========================================================
+  // ============================================================
 
   const cardData = [
     {
@@ -461,10 +494,9 @@ function SemuaTiket() {
     },
   ];
 
-
-  // ==========================================================
+  // ============================================================
   // HANDLE INPUT
-  // ==========================================================
+  // ============================================================
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -475,13 +507,11 @@ function SemuaTiket() {
     }));
 
     setError("");
-    setSuccess("");
   };
 
-
-  // ==========================================================
+  // ============================================================
   // OPEN ADD MODAL
-  // ==========================================================
+  // ============================================================
 
   const openAddModal = () => {
     setEditingTicket(null);
@@ -491,12 +521,12 @@ function SemuaTiket() {
     setShowModal(true);
   };
 
-
-  // ==========================================================
+  // ============================================================
   // OPEN EDIT MODAL
-  // ==========================================================
+  // ============================================================
 
   const openEditModal = (ticket) => {
+    // Tiket Close tidak boleh diedit.
     if (ticket.status === "Close") {
       setError(
         "Tiket yang sudah Close tidak dapat diedit."
@@ -504,21 +534,35 @@ function SemuaTiket() {
       return;
     }
 
+    const technicianAllowed =
+      isTechnicianAllowed(ticket.status);
+
     setEditingTicket(ticket);
 
     setForm({
       title: ticket.title || "",
+
       reporter: ticket.reporter || "",
-      reporter_employee_id: ticket.reporter_employee_id
-        ? String(ticket.reporter_employee_id)
-        : "",
+
+      reporter_employee_id:
+        ticket.reporter_employee_id
+          ? String(ticket.reporter_employee_id)
+          : "",
+
       department: ticket.department || "",
+
       area: ticket.area || "",
-      technician_id: ticket.technician_id
-        ? String(ticket.technician_id)
-        : "",
+
+      // Pending dan Open HARUS belum memiliki teknisi
+      technician_id:
+        technicianAllowed && ticket.technician_id
+          ? String(ticket.technician_id)
+          : "",
+
       priority: ticket.priority || "Medium",
+
       status: ticket.status || "Pending",
+
       description: ticket.description || "",
     });
 
@@ -527,20 +571,18 @@ function SemuaTiket() {
     setShowModal(true);
   };
 
-
-  // ==========================================================
+  // ============================================================
   // DETAIL
-  // ==========================================================
+  // ============================================================
 
   const handleDetail = (ticket) => {
     setSelectedTicket(ticket);
     setShowDetailModal(true);
   };
 
-
-  // ==========================================================
+  // ============================================================
   // CLOSE MODAL
-  // ==========================================================
+  // ============================================================
 
   const closeModal = () => {
     if (saving) {
@@ -553,10 +595,9 @@ function SemuaTiket() {
     setError("");
   };
 
-
-  // ==========================================================
+  // ============================================================
   // REPORTER CHANGE
-  // ==========================================================
+  // ============================================================
 
   const handleReporterChange = (e) => {
     const employeeId = e.target.value;
@@ -576,48 +617,81 @@ function SemuaTiket() {
         area: "",
       }));
 
+      setError("");
       return;
     }
 
     setForm((prev) => ({
       ...prev,
-      reporter: employee.name || "",
-      reporter_employee_id: String(employee.id),
-      department: employee.department || "",
-      area: employee.area || "",
+
+      reporter:
+        employee.name || "",
+
+      reporter_employee_id:
+        String(employee.id),
+
+      // Otomatis mengisi department dari pegawai.
+      // User masih bisa memilih department lain
+      // melalui dropdown bila diperlukan.
+      department:
+        employee.department || "",
+
+      area:
+        employee.area || "",
     }));
 
     setError("");
-    setSuccess("");
   };
 
-
-  // ==========================================================
+  // ============================================================
   // TECHNICIAN NAME
-  // ==========================================================
+  // ============================================================
 
-  const getTechnicianName = (technicianId) => {
+  const getTechnicianName = (
+    technicianId,
+    ticketStatus = null
+  ) => {
+    // Pending dan Open secara konsep belum memiliki teknisi.
+    if (
+      ticketStatus === "Pending" ||
+      ticketStatus === "Open"
+    ) {
+      return "-";
+    }
+
     if (!technicianId) {
       return "-";
     }
 
-    const technician = technicians.find(
-      (item) =>
-        String(item.id) ===
-        String(technicianId)
-    );
+    const technician =
+      technicians.find(
+        (item) =>
+          String(item.id) ===
+          String(technicianId)
+      );
 
     if (!technician) {
       return "-";
     }
 
-    return technician.employees?.name || "-";
+    return (
+      technician.employees?.name ||
+      "-"
+    );
   };
 
-
-  // ==========================================================
+  // ============================================================
   // ACTIVE TICKET COUNT
-  // ==========================================================
+  // ============================================================
+  //
+  // Karena Pending dan Open belum memiliki teknisi,
+  // beban teknisi hanya dihitung dari:
+  //
+  // Assigned + Progress
+  //
+  // Done dan Close tidak lagi dihitung.
+  //
+  // ============================================================
 
   const getTechnicianActiveTicketCount = (
     technicianId,
@@ -627,30 +701,59 @@ function SemuaTiket() {
       return 0;
     }
 
-    return tickets.filter((ticket) => {
-      if (
-        excludeTicketId &&
-        String(ticket.id) ===
-          String(excludeTicketId)
-      ) {
-        return false;
-      }
+    const activeStatuses = [
+      "Assigned",
+      "Progress",
+    ];
 
-      return (
-        String(ticket.technician_id) ===
-          String(technicianId) &&
-        ACTIVE_STATUSES.includes(ticket.status)
-      );
-    }).length;
+    return tickets.filter(
+      (ticket) => {
+        if (
+          excludeTicketId &&
+          String(ticket.id) ===
+            String(excludeTicketId)
+        ) {
+          return false;
+        }
+
+        return (
+          String(
+            ticket.technician_id
+          ) ===
+            String(technicianId) &&
+          activeStatuses.includes(
+            ticket.status
+          )
+        );
+      }
+    ).length;
   };
 
-
-  // ==========================================================
+  // ============================================================
   // CHANGE TECHNICIAN
-  // ==========================================================
+  // ============================================================
 
   const handleTechnicianChange = (e) => {
-    const technicianId = e.target.value;
+    const technicianId =
+      e.target.value;
+
+    // Teknisi hanya boleh dipilih mulai Assigned.
+    if (
+      !isTechnicianAllowed(
+        form.status
+      )
+    ) {
+      setForm((prev) => ({
+        ...prev,
+        technician_id: "",
+      }));
+
+      setError(
+        "Teknisi baru dapat dipilih ketika status tiket Assigned atau setelahnya."
+      );
+
+      return;
+    }
 
     if (!technicianId) {
       setForm((prev) => ({
@@ -662,16 +765,23 @@ function SemuaTiket() {
       return;
     }
 
-    if (!isValidUUID(technicianId)) {
-      setError("ID teknisi tidak valid.");
+    if (
+      !isValidUUID(
+        technicianId
+      )
+    ) {
+      setError(
+        "ID teknisi tidak valid."
+      );
       return;
     }
 
-    const selected = technicians.find(
-      (technician) =>
-        String(technician.id) ===
-        String(technicianId)
-    );
+    const selected =
+      technicians.find(
+        (technician) =>
+          String(technician.id) ===
+          String(technicianId)
+      );
 
     if (!selected) {
       setError(
@@ -680,7 +790,9 @@ function SemuaTiket() {
       return;
     }
 
-    if (selected.is_active === false) {
+    if (
+      selected.is_active === false
+    ) {
       setError(
         "Teknisi yang dipilih tidak aktif."
       );
@@ -694,11 +806,15 @@ function SemuaTiket() {
       );
 
     const maxTickets =
-      Number(selected.max_active_tickets) || 5;
+      Number(
+        selected.max_active_tickets
+      ) || 5;
 
     if (
       activeCount >= maxTickets &&
-      !["Done", "Close"].includes(form.status)
+      !["Done", "Close"].includes(
+        form.status
+      )
     ) {
       const name =
         selected.employees?.name ||
@@ -713,263 +829,332 @@ function SemuaTiket() {
 
     setForm((prev) => ({
       ...prev,
-      technician_id: String(selected.id),
+      technician_id:
+        String(selected.id),
     }));
 
     setError("");
-    setSuccess("");
   };
 
+  // ============================================================
+  // ADVANCE STATUS
+  // ============================================================
+  //
+  // Tidak menggunakan dropdown.
+  //
+  // User hanya bisa menekan tombol untuk maju satu tahap.
+  //
+  // Pending  -> Open
+  // Open     -> Assigned
+  // Assigned -> Progress
+  // Progress -> Done
+  // Done     -> Close
+  //
+  // ============================================================
 
-  // ==========================================================
-  // CHANGE STATUS
-  // ==========================================================
-
-  const handleStatusChange = (e) => {
-    const newStatus = e.target.value;
-
-    // --------------------------------------------------------
-    // CREATE
-    // --------------------------------------------------------
-
+  const handleAdvanceStatus = () => {
     if (!editingTicket) {
-      // Database juga memaksa status Pending.
+      return;
+    }
+
+    const currentStatus =
+      form.status;
+
+    const nextStatus =
+      getNextStatus(currentStatus);
+
+    if (!nextStatus) {
+      setError(
+        "Tiket sudah berada pada status terakhir."
+      );
+      return;
+    }
+
+    // Kalau menuju Assigned atau setelahnya,
+    // teknisi harus dipilih.
+    if (
+      isTechnicianRequired(
+        nextStatus
+      )
+    ) {
       setForm((prev) => ({
         ...prev,
-        status: "Pending",
+        status: nextStatus,
       }));
 
-      setError("");
-
-      return;
-    }
-
-
-    // --------------------------------------------------------
-    // EDIT
-    // --------------------------------------------------------
-
-    const currentStatus = editingTicket.status;
-
-    const currentIndex =
-      getStatusIndex(currentStatus);
-
-    const newIndex =
-      getStatusIndex(newStatus);
-
-    if (
-      currentIndex === -1 ||
-      newIndex === -1
-    ) {
-      setError("Status tiket tidak valid.");
-      return;
-    }
-
-    if (currentStatus === "Close") {
       setError(
-        "Tiket yang sudah Close tidak dapat dibuka kembali."
+        `Status berubah ke ${nextStatus}. Silakan pilih teknisi sebelum menyimpan.`
       );
-      return;
-    }
 
-    // Harus tetap di status sekarang
-    // atau maju tepat satu tahap.
-    if (
-      newIndex !== currentIndex &&
-      newIndex !== currentIndex + 1
-    ) {
-      setError(
-        `Status hanya dapat maju satu tahap dari ${currentStatus}.`
-      );
       return;
     }
 
     setForm((prev) => ({
       ...prev,
-      status: newStatus,
+      status: nextStatus,
+      technician_id: "",
     }));
 
     setError("");
-    setSuccess("");
   };
 
-
-  // ==========================================================
+  // ============================================================
   // VALIDATE STATUS
-  // ==========================================================
+  // ============================================================
 
-  const validateStatusTransition = () => {
-    if (!form.status) {
-      return "Status wajib dipilih.";
-    }
+  const validateStatusTransition =
+    () => {
+      if (!form.status) {
+        return "Status tiket wajib diisi.";
+      }
 
-    if (!STATUS_FLOW.includes(form.status)) {
-      return "Status tiket tidak valid.";
-    }
+      // Tiket baru selalu Pending.
+      if (!editingTicket) {
+        if (
+          form.status !== "Pending"
+        ) {
+          return (
+            "Tiket baru harus dimulai dari status Pending."
+          );
+        }
 
-    // CREATE
-    if (!editingTicket) {
-      if (form.status !== "Pending") {
-        return "Tiket baru harus dimulai dari status Pending.";
+        return null;
+      }
+
+      const currentStatus =
+        editingTicket.status;
+
+      const newStatus =
+        form.status;
+
+      if (
+        currentStatus === "Close"
+      ) {
+        return (
+          "Tiket yang sudah Close tidak dapat diubah statusnya."
+        );
+      }
+
+      const currentIndex =
+        getStatusIndex(
+          currentStatus
+        );
+
+      const newIndex =
+        getStatusIndex(
+          newStatus
+        );
+
+      if (
+        currentIndex === -1 ||
+        newIndex === -1
+      ) {
+        return (
+          "Status tiket tidak valid."
+        );
+      }
+
+      // Tidak boleh mundur.
+      if (
+        newIndex < currentIndex
+      ) {
+        return (
+          `Status tidak boleh mundur dari ${currentStatus} ke ${newStatus}.`
+        );
+      }
+
+      // Tidak boleh lompat.
+      if (
+        newIndex >
+        currentIndex + 1
+      ) {
+        return (
+          `Status hanya boleh maju satu tahap dari ${currentStatus} ke ${STATUS_FLOW[currentIndex + 1]}.`
+        );
       }
 
       return null;
-    }
+    };
 
-
-    // EDIT
-    const currentStatus = editingTicket.status;
-    const newStatus = form.status;
-
-    if (currentStatus === "Close") {
-      return "Tiket yang sudah Close tidak dapat diubah.";
-    }
-
-    const currentIndex =
-      getStatusIndex(currentStatus);
-
-    const newIndex =
-      getStatusIndex(newStatus);
-
-    if (
-      currentIndex === -1 ||
-      newIndex === -1
-    ) {
-      return "Status tiket tidak valid.";
-    }
-
-    // Status boleh tetap.
-    if (newIndex === currentIndex) {
-      return null;
-    }
-
-    // Tetapi kalau berubah,
-    // harus tepat satu tahap ke depan.
-    if (newIndex !== currentIndex + 1) {
-      return (
-        `Transisi status ${currentStatus} → ${newStatus} tidak diperbolehkan. ` +
-        "Status hanya dapat maju satu tahap."
-      );
-    }
-
-    return null;
-  };
-
-
-  // ==========================================================
+  // ============================================================
   // VALIDATE TECHNICIAN
-  // ==========================================================
+  // ============================================================
 
-  const validateTechnician = () => {
-    const requiresTechnician =
-      isTechnicianRequired(form.status);
+  const validateTechnician =
+    () => {
+      const requiresTechnician =
+        isTechnicianRequired(
+          form.status
+        );
 
-    if (
-      requiresTechnician &&
-      !form.technician_id
-    ) {
-      return (
-        `Teknisi wajib dipilih ketika status ${form.status}.`
-      );
-    }
+      // Pending / Open tidak boleh memiliki teknisi.
+      if (
+        !requiresTechnician &&
+        form.technician_id
+      ) {
+        return (
+          `Status ${form.status} belum boleh memiliki teknisi.`
+        );
+      }
 
-    if (!form.technician_id) {
+      // Assigned / Progress / Done / Close wajib punya teknisi.
+      if (
+        requiresTechnician &&
+        !form.technician_id
+      ) {
+        return (
+          `Teknisi wajib dipilih ketika status ${form.status}.`
+        );
+      }
+
+      if (
+        !form.technician_id
+      ) {
+        return null;
+      }
+
+      if (
+        !isValidUUID(
+          form.technician_id
+        )
+      ) {
+        return (
+          "ID teknisi tidak valid."
+        );
+      }
+
+      const technician =
+        technicians.find(
+          (item) =>
+            String(item.id) ===
+            String(
+              form.technician_id
+            )
+        );
+
+      if (!technician) {
+        return (
+          "Teknisi yang dipilih tidak ditemukan."
+        );
+      }
+
+      if (
+        technician.is_active ===
+        false
+      ) {
+        return (
+          "Teknisi yang dipilih sudah tidak aktif."
+        );
+      }
+
+      const activeCount =
+        getTechnicianActiveTicketCount(
+          technician.id,
+          editingTicket?.id || null
+        );
+
+      const maxTickets =
+        Number(
+          technician.max_active_tickets
+        ) || 5;
+
+      if (
+        activeCount >= maxTickets &&
+        ["Assigned", "Progress"].includes(
+          form.status
+        )
+      ) {
+        const name =
+          technician.employees?.name ||
+          "Teknisi tersebut";
+
+        return (
+          `${name} sudah menangani ${activeCount}/${maxTickets} tiket aktif. Silakan pilih teknisi lain.`
+        );
+      }
+
       return null;
-    }
+    };
 
-    if (!isValidUUID(form.technician_id)) {
-      return "ID teknisi tidak valid.";
-    }
-
-    const technician = technicians.find(
-      (item) =>
-        String(item.id) ===
-        String(form.technician_id)
-    );
-
-    if (!technician) {
-      return "Teknisi yang dipilih tidak ditemukan.";
-    }
-
-    if (technician.is_active === false) {
-      return "Teknisi yang dipilih sudah tidak aktif.";
-    }
-
-    const activeCount =
-      getTechnicianActiveTicketCount(
-        technician.id,
-        editingTicket?.id || null
-      );
-
-    const maxTickets =
-      Number(technician.max_active_tickets) || 5;
-
-    if (
-      activeCount >= maxTickets &&
-      !["Done", "Close"].includes(form.status)
-    ) {
-      const name =
-        technician.employees?.name ||
-        "Teknisi tersebut";
-
-      return (
-        `${name} sudah menangani ${activeCount}/${maxTickets} tiket aktif. ` +
-        "Silakan pilih teknisi lain."
-      );
-    }
-
-    return null;
-  };
-
-
-  // ==========================================================
+  // ============================================================
   // HANDLE SUBMIT
-  // ==========================================================
+  // ============================================================
 
   const handleSubmit = async () => {
     setError("");
     setSuccess("");
 
-    // --------------------------------------------------------
+    // ==========================================================
     // VALIDASI JUDUL
-    // --------------------------------------------------------
+    // ==========================================================
 
     if (!form.title.trim()) {
-      setError("Judul tiket wajib diisi.");
+      setError(
+        "Judul tiket wajib diisi."
+      );
       return;
     }
 
-
-    // --------------------------------------------------------
+    // ==========================================================
     // VALIDASI PELAPOR
-    // --------------------------------------------------------
+    // ==========================================================
 
-    if (!form.reporter_employee_id) {
-      setError("Pelapor wajib dipilih.");
+    if (
+      !form.reporter_employee_id
+    ) {
+      setError(
+        "Pelapor wajib dipilih."
+      );
       return;
     }
 
-    if (!isValidUUID(form.reporter_employee_id)) {
+    if (
+      !isValidUUID(
+        form.reporter_employee_id
+      )
+    ) {
       setError(
         "ID pelapor tidak valid. Silakan pilih pelapor kembali."
       );
       return;
     }
 
+    // ==========================================================
+    // VALIDASI DEPARTMENT
+    // ==========================================================
 
-    // --------------------------------------------------------
-    // VALIDASI PRIORITAS
-    // --------------------------------------------------------
-
-    if (!priorities.includes(form.priority)) {
-      setError("Prioritas tiket tidak valid.");
+    if (!form.department.trim()) {
+      setError(
+        "Department wajib dipilih."
+      );
       return;
     }
 
+    if (
+      !departmentOptions.includes(
+        form.department.trim()
+      )
+    ) {
+      setError(
+        "Department yang dipilih tidak valid."
+      );
+      return;
+    }
 
-    // --------------------------------------------------------
+    // ==========================================================
+    // VALIDASI PRIORITAS
+    // ==========================================================
+
+    if (!form.priority) {
+      setError(
+        "Prioritas wajib dipilih."
+      );
+      return;
+    }
+
+    // ==========================================================
     // VALIDASI STATUS
-    // --------------------------------------------------------
+    // ==========================================================
 
     const statusError =
       validateStatusTransition();
@@ -979,49 +1164,71 @@ function SemuaTiket() {
       return;
     }
 
-
-    // --------------------------------------------------------
+    // ==========================================================
     // VALIDASI TEKNISI
-    // --------------------------------------------------------
+    // ==========================================================
 
     const technicianError =
       validateTechnician();
 
     if (technicianError) {
-      setError(technicianError);
+      setError(
+        technicianError
+      );
       return;
     }
 
+    // ==========================================================
+    // TIKET BARU SELALU PENDING
+    // ==========================================================
 
-    // --------------------------------------------------------
+    if (
+      !editingTicket &&
+      form.status !== "Pending"
+    ) {
+      setError(
+        "Tiket baru harus dimulai dari status Pending."
+      );
+      return;
+    }
+
+    // ==========================================================
     // CARI TEKNISI
-    // --------------------------------------------------------
+    // ==========================================================
 
     let selectedTechnician = null;
 
-    if (form.technician_id) {
+    if (
+      form.technician_id
+    ) {
       selectedTechnician =
         technicians.find(
           (technician) =>
-            String(technician.id) ===
-            String(form.technician_id)
+            String(
+              technician.id
+            ) ===
+            String(
+              form.technician_id
+            )
         );
 
       if (!selectedTechnician) {
-        setError("Teknisi tidak ditemukan.");
+        setError(
+          "Teknisi tidak ditemukan."
+        );
         return;
       }
     }
 
-
-    // --------------------------------------------------------
-    // CEK SESSION LOGIN
-    // --------------------------------------------------------
+    // ==========================================================
+    // CEK USER LOGIN
+    // ==========================================================
 
     const {
       data: authData,
       error: authError,
-    } = await supabase.auth.getUser();
+    } =
+      await supabase.auth.getUser();
 
     if (authError) {
       console.error(
@@ -1036,78 +1243,67 @@ function SemuaTiket() {
       return;
     }
 
-    const currentUser = authData?.user;
+    const currentUser =
+      authData?.user;
 
     if (!currentUser?.id) {
       setError(
         "Session login tidak ditemukan. Silakan login kembali."
       );
-
       return;
     }
 
-
-    // --------------------------------------------------------
+    // ==========================================================
     // MULAI SIMPAN
-    // --------------------------------------------------------
+    // ==========================================================
 
     setSaving(true);
 
     try {
+      // ========================================================
+      // FINAL TECHNICIAN ID
+      // ========================================================
+      //
+      // Pending / Open = selalu null.
+      //
+      // Assigned / Progress / Done / Close = ID teknisi.
+      //
+      // ========================================================
+
       const finalTechnicianId =
-        selectedTechnician
-          ? String(selectedTechnician.id)
+        isTechnicianRequired(
+          form.status
+        ) && selectedTechnician
+          ? String(
+              selectedTechnician.id
+            )
           : null;
 
-
-      // ======================================================
+      // ========================================================
       // PAYLOAD
-      // ======================================================
-      //
-      // PENTING:
-      //
-      // Frontend TIDAK mengirim:
-      //
-      // - code
-      // - created_at
-      // - created_by
-      // - closed_at
-      //
-      // Semua field tersebut dikontrol oleh database.
-      //
-      // code:
-      // trigger_set_ticket_code
-      //
-      // created_by:
-      // enforce_ticket_workflow() -> auth.uid()
-      //
-      // created_at:
-      // default database
-      //
-      // closed_at:
-      // enforce_ticket_workflow()
-      //
-      // ticket_logs:
-      // trigger_create_ticket_log
-      //
-      // ======================================================
+      // ========================================================
 
       const payload = {
-        title: form.title.trim(),
+        title:
+          form.title.trim(),
 
         reporter:
-          form.reporter.trim() || null,
+          form.reporter.trim() ||
+          null,
 
         reporter_employee_id:
           form.reporter_employee_id
-            ? String(form.reporter_employee_id)
+            ? String(
+                form.reporter_employee_id
+              )
             : null,
 
         department:
-          form.department.trim() || null,
+          form.department.trim(),
 
         area:
-          form.area.trim() || null,
+          form.area.trim() ||
+          null,
 
         technician_id:
           finalTechnicianId,
@@ -1116,18 +1312,16 @@ function SemuaTiket() {
           form.priority,
 
         status:
-          editingTicket
-            ? form.status
-            : "Pending",
+          form.status,
 
         description:
-          form.description.trim() || null,
+          form.description.trim() ||
+          null,
       };
 
-
-      // ======================================================
+      // ========================================================
       // UPDATE
-      // ======================================================
+      // ========================================================
 
       if (editingTicket) {
         const {
@@ -1136,7 +1330,10 @@ function SemuaTiket() {
         } = await supabase
           .from("tickets")
           .update(payload)
-          .eq("id", editingTicket.id)
+          .eq(
+            "id",
+            editingTicket.id
+          )
           .select()
           .single();
 
@@ -1147,14 +1344,14 @@ function SemuaTiket() {
           );
 
           setError(
-            getFriendlyError(
-              updateError,
-              "Gagal mengubah tiket. Silakan coba lagi."
-            )
+            "Gagal mengubah tiket. Silakan coba lagi."
           );
 
           return;
         }
+
+        // Trigger database akan otomatis
+        // membuat record ticket_logs.
 
         setSelectedTicket(data);
 
@@ -1163,57 +1360,32 @@ function SemuaTiket() {
         );
       }
 
-
-      // ======================================================
+      // ========================================================
       // INSERT
-      // ======================================================
+      // ========================================================
 
       else {
         const insertPayload = {
-          // JANGAN tambahkan code di sini.
-          //
-          // Database akan menghasilkan:
-          //
-          // TKT-YYYYMMDD-001
-          //
-          // melalui trigger_set_ticket_code.
+          ...payload,
 
-          title:
-            payload.title,
+          // Database memiliki trigger untuk created_by
+          // dan status. Nilai created_by dari client
+          // tetap dikirim sesuai session login.
+          created_at:
+            new Date().toISOString(),
 
-          reporter:
-            payload.reporter,
-
-          reporter_employee_id:
-            payload.reporter_employee_id,
-
-          department:
-            payload.department,
-
-          area:
-            payload.area,
-
-          technician_id:
-            payload.technician_id,
-
-          priority:
-            payload.priority,
-
-          // Database juga akan memaksa Pending.
-          status:
-            "Pending",
-
-          description:
-            payload.description,
+          created_by:
+            currentUser.id,
         };
-
 
         const {
           data,
           error: insertError,
         } = await supabase
           .from("tickets")
-          .insert([insertPayload])
+          .insert([
+            insertPayload,
+          ])
           .select()
           .single();
 
@@ -1224,39 +1396,44 @@ function SemuaTiket() {
           );
 
           setError(
-            getFriendlyError(
-              insertError,
-              "Gagal menambah tiket. Silakan coba lagi."
-            )
+            "Gagal menambah tiket. Silakan coba lagi."
           );
 
           return;
         }
+
+        // Trigger database:
+        // create_ticket_log()
+        //
+        // otomatis membuat log CREATE.
 
         setSuccess(
           `Tiket ${data.code} berhasil dibuat.`
         );
       }
 
-
-      // ======================================================
+      // ========================================================
       // REFRESH DATA
-      // ======================================================
+      // ========================================================
 
       await Promise.all([
         fetchTickets(),
         fetchTechnicians(),
       ]);
 
-
-      // ======================================================
+      // ========================================================
       // RESET
-      // ======================================================
+      // ========================================================
 
-      setForm(getDefaultForm());
-      setEditingTicket(null);
+      setForm(
+        getDefaultForm()
+      );
+
+      setEditingTicket(
+        null
+      );
+
       setShowModal(false);
-
     } catch (err) {
       console.error(
         "ERROR TIDAK TERDUGA:",
@@ -1271,10 +1448,9 @@ function SemuaTiket() {
     }
   };
 
-
-  // ==========================================================
+  // ============================================================
   // RENDER
-  // ==========================================================
+  // ============================================================
 
   return (
     <div className="page">
@@ -1290,7 +1466,7 @@ function SemuaTiket() {
           </div>
 
           <h1>
-            🎫 Semua Tiket
+            Semua Tiket
           </h1>
 
           <p>
@@ -1307,7 +1483,6 @@ function SemuaTiket() {
         </button>
       </div>
 
-
       {/* ======================================================
           SUCCESS
       ====================================================== */}
@@ -1323,45 +1498,84 @@ function SemuaTiket() {
         </div>
       )}
 
-
       {/* ======================================================
           ERROR
       ====================================================== */}
 
-      {error && !showModal && (
-        <div className="login-error">
-          ⚠️ {error}
-        </div>
-      )}
-
+      {error &&
+        !showModal && (
+          <div className="login-error">
+            ⚠️ {error}
+          </div>
+        )}
 
       {/* ======================================================
           SUMMARY
       ====================================================== */}
 
       <div className="ticket-summary-grid">
-        {cardData.map((card) => (
-          <div
-            className={`ticket-summary-card ${card.color}`}
-            key={card.label}
-          >
-            <div className="summary-icon">
-              {card.icon}
-            </div>
 
-            <div>
-              <strong>
-                {card.value}
-              </strong>
+        {cardData.map((card) => {
+          const isSelected =
+            selectedStatus === card.label;
 
-              <span>
-                {card.label}
-              </span>
-            </div>
-          </div>
-        ))}
+          return (
+            <button
+              type="button"
+              className={`ticket-summary-card ${card.color}${
+                isSelected
+                  ? " selected"
+                  : ""
+              }`}
+              key={card.label}
+              onClick={() =>
+                setSelectedStatus(
+                  card.label
+                )
+              }
+              aria-pressed={
+                isSelected
+              }
+              title={
+                card.label ===
+                "Total"
+                  ? "Tampilkan semua tiket"
+                  : `Tampilkan tiket status ${card.label}`
+              }
+              style={{
+                width: "100%",
+                border: "none",
+                font: "inherit",
+                textAlign: "left",
+                cursor: "pointer",
+                appearance: "none",
+                WebkitAppearance:
+                  "none",
+                outline: isSelected
+                  ? "3px solid rgba(11, 92, 171, 0.18)"
+                  : "none",
+                outlineOffset:
+                  "2px",
+              }}
+            >
+              <div className="summary-icon">
+                {card.icon}
+              </div>
+
+              <div>
+                <strong>
+                  {card.value}
+                </strong>
+
+                <span>
+                  {card.label}
+                </span>
+              </div>
+            </button>
+          );
+        })}
+
       </div>
-
 
       {/* ======================================================
           TABLE
@@ -1371,20 +1585,38 @@ function SemuaTiket() {
 
         <div className="search-toolbar">
 
-          <div className="search-box">
-            🔎
+          <div>
+            <div
+              style={{
+                fontSize: "13px",
+                fontWeight: 700,
+                color: "#475467",
+                marginBottom: "8px",
+              }}
+            >
+              Menampilkan:{" "}
+              {selectedStatus ===
+              "Total"
+                ? "Semua Tiket"
+                : `Tiket ${selectedStatus}`}
+            </div>
 
-            <input
-              placeholder="Cari kode, judul, pelapor, teknisi..."
-              value={search}
-              onChange={(e) =>
-                setSearch(e.target.value)
-              }
-            />
+            <div className="search-box">
+              🔎
+
+              <input
+                placeholder="Cari kode, judul, pelapor, teknisi..."
+                value={search}
+                onChange={(e) =>
+                  setSearch(
+                    e.target.value
+                  )
+                }
+              />
+            </div>
           </div>
 
         </div>
-
 
         <div className="table-wrapper">
 
@@ -1406,7 +1638,6 @@ function SemuaTiket() {
               </tr>
             </thead>
 
-
             <tbody>
 
               {loading ? (
@@ -1415,8 +1646,10 @@ function SemuaTiket() {
                   <td
                     colSpan="11"
                     style={{
-                      textAlign: "center",
-                      padding: "30px",
+                      textAlign:
+                        "center",
+                      padding:
+                        "30px",
                     }}
                   >
                     Memuat data tiket...
@@ -1429,8 +1662,10 @@ function SemuaTiket() {
                   <td
                     colSpan="11"
                     style={{
-                      textAlign: "center",
-                      padding: "30px",
+                      textAlign:
+                        "center",
+                      padding:
+                        "30px",
                     }}
                   >
                     Tidak ada tiket ditemukan.
@@ -1439,144 +1674,158 @@ function SemuaTiket() {
 
               ) : (
 
-                filtered.map((ticket, index) => {
-                  const age =
-                    getAge(ticket.created_at);
+                filtered.map(
+                  (
+                    ticket,
+                    index
+                  ) => {
 
-                  return (
-                    <tr
-                      key={ticket.id}
-                    >
+                    const age =
+                      getAge(
+                        ticket.created_at
+                      );
 
-                      <td>
-                        {index + 1}
-                      </td>
+                    return (
+                      <tr
+                        key={
+                          ticket.id
+                        }
+                      >
 
+                        <td>
+                          {index + 1}
+                        </td>
 
-                      <td>
-                        <strong className="code-text">
-                          {ticket.code || "-"}
-                        </strong>
-                      </td>
+                        <td>
+                          <strong className="code-text">
+                            {ticket.code}
+                          </strong>
+                        </td>
 
+                        <td>
+                          <strong>
+                            {ticket.title}
+                          </strong>
+                        </td>
 
-                      <td>
-                        <strong>
-                          {ticket.title}
-                        </strong>
-                      </td>
+                        <td>
+                          {ticket.reporter ||
+                            "-"}
+                        </td>
 
+                        <td>
+                          {ticket.department ||
+                            "-"}
+                        </td>
 
-                      <td>
-                        {ticket.reporter || "-"}
-                      </td>
+                        <td>
+                          {ticket.area ||
+                            "-"}
+                        </td>
 
+                        <td>
+                          {getTechnicianName(
+                            ticket.technician_id,
+                            ticket.status
+                          )}
+                        </td>
 
-                      <td>
-                        {ticket.department || "-"}
-                      </td>
+                        <td>
+                          <span
+                            className={`priority ${
+                              (
+                                ticket.priority ||
+                                ""
+                              ).toLowerCase()
+                            }`}
+                          >
+                            {
+                              ticket.priority
+                            }
+                          </span>
+                        </td>
 
+                        <td>
+                          <span
+                            className={`ticket-status status-${(
+                              ticket.status ||
+                              ""
+                            )
+                              .toLowerCase()
+                              .replace(
+                                " ",
+                                "-"
+                              )}`}
+                          >
+                            {
+                              ticket.status
+                            }
+                          </span>
+                        </td>
 
-                      <td>
-                        {ticket.area || "-"}
-                      </td>
-
-
-                      <td>
-                        {getTechnicianName(
-                          ticket.technician_id
-                        )}
-                      </td>
-
-
-                      <td>
-                        <span
-                          className={`priority ${
-                            (
-                              ticket.priority || ""
-                            ).toLowerCase()
-                          }`}
-                        >
-                          {ticket.priority || "-"}
-                        </span>
-                      </td>
-
-
-                      <td>
-                        <span
-                          className={`ticket-status status-${(
-                            ticket.status || ""
-                          )
-                            .toLowerCase()
-                            .replace(
-                              " ",
-                              "-"
-                            )}`}
-                        >
-                          {ticket.status || "-"}
-                        </span>
-                      </td>
-
-
-                      <td>
-                        <div
-                          className={
-                            age >= 3
-                              ? "ticket-age danger"
-                              : "ticket-age"
-                          }
-                        >
-                          {age >= 3 && "⚠️ "}
-                          {age} hari
-                        </div>
-                      </td>
-
-
-                      <td>
-
-                        <div className="table-actions">
-
-                          {/* DETAIL */}
-
-                          <button
-                            type="button"
-                            className="detail-button"
-                            title="Lihat Detail"
-                            onClick={() =>
-                              handleDetail(ticket)
+                        <td>
+                          <div
+                            className={
+                              age >= 3
+                                ? "ticket-age danger"
+                                : "ticket-age"
                             }
                           >
-                            👁️
-                          </button>
+                            {age >=
+                              3 &&
+                              "⚠️ "}
 
+                            {age} hari
+                          </div>
+                        </td>
 
-                          {/* EDIT */}
+                        <td>
 
-                          <button
-                            type="button"
-                            className="edit-button"
-                            title={
-                              ticket.status === "Close"
-                                ? "Tiket Close tidak dapat diedit"
-                                : "Edit"
-                            }
-                            disabled={
-                              ticket.status === "Close"
-                            }
-                            onClick={() =>
-                              openEditModal(ticket)
-                            }
-                          >
-                            ✏️
-                          </button>
+                          <div className="table-actions">
 
-                        </div>
+                            <button
+                              type="button"
+                              className="detail-button"
+                              title="Lihat Detail"
+                              onClick={() =>
+                                handleDetail(
+                                  ticket
+                                )
+                              }
+                            >
+                              👁️
+                            </button>
 
-                      </td>
+                            <button
+                              type="button"
+                              className="edit-button"
+                              title={
+                                ticket.status ===
+                                "Close"
+                                  ? "Tiket Close tidak dapat diedit"
+                                  : "Edit"
+                              }
+                              disabled={
+                                ticket.status ===
+                                "Close"
+                              }
+                              onClick={() =>
+                                openEditModal(
+                                  ticket
+                                )
+                              }
+                            >
+                              ✏️
+                            </button>
 
-                    </tr>
-                  );
-                })
+                          </div>
+
+                        </td>
+
+                      </tr>
+                    );
+                  }
+                )
 
               )}
 
@@ -1588,17 +1837,23 @@ function SemuaTiket() {
 
       </section>
 
-
       {/* ======================================================
           MODAL DETAIL
       ====================================================== */}
 
       <Modal
-        isOpen={showDetailModal}
+        isOpen={
+          showDetailModal
+        }
         title="🎫 Detail Tiket"
         onClose={() => {
-          setShowDetailModal(false);
-          setSelectedTicket(null);
+          setShowDetailModal(
+            false
+          );
+
+          setSelectedTicket(
+            null
+          );
         }}
         width="850px"
       >
@@ -1608,8 +1863,6 @@ function SemuaTiket() {
 
             <div className="form-grid two-column">
 
-              {/* KODE */}
-
               <div className="form-group">
                 <label>
                   Kode Tiket
@@ -1617,14 +1870,12 @@ function SemuaTiket() {
 
                 <input
                   value={
-                    selectedTicket.code || "-"
+                    selectedTicket.code ||
+                    "-"
                   }
                   readOnly
                 />
               </div>
-
-
-              {/* STATUS */}
 
               <div className="form-group">
                 <label>
@@ -1633,14 +1884,12 @@ function SemuaTiket() {
 
                 <input
                   value={
-                    selectedTicket.status || "-"
+                    selectedTicket.status ||
+                    "-"
                   }
                   readOnly
                 />
               </div>
-
-
-              {/* JUDUL */}
 
               <div className="form-group full">
                 <label>
@@ -1649,14 +1898,12 @@ function SemuaTiket() {
 
                 <input
                   value={
-                    selectedTicket.title || "-"
+                    selectedTicket.title ||
+                    "-"
                   }
                   readOnly
                 />
               </div>
-
-
-              {/* PELAPOR */}
 
               <div className="form-group">
                 <label>
@@ -1665,14 +1912,12 @@ function SemuaTiket() {
 
                 <input
                   value={
-                    selectedTicket.reporter || "-"
+                    selectedTicket.reporter ||
+                    "-"
                   }
                   readOnly
                 />
               </div>
-
-
-              {/* DEPARTMENT */}
 
               <div className="form-group">
                 <label>
@@ -1681,14 +1926,12 @@ function SemuaTiket() {
 
                 <input
                   value={
-                    selectedTicket.department || "-"
+                    selectedTicket.department ||
+                    "-"
                   }
                   readOnly
                 />
               </div>
-
-
-              {/* AREA */}
 
               <div className="form-group">
                 <label>
@@ -1697,14 +1940,12 @@ function SemuaTiket() {
 
                 <input
                   value={
-                    selectedTicket.area || "-"
+                    selectedTicket.area ||
+                    "-"
                   }
                   readOnly
                 />
               </div>
-
-
-              {/* TEKNISI */}
 
               <div className="form-group">
                 <label>
@@ -1713,14 +1954,12 @@ function SemuaTiket() {
 
                 <input
                   value={getTechnicianName(
-                    selectedTicket.technician_id
+                    selectedTicket.technician_id,
+                    selectedTicket.status
                   )}
                   readOnly
                 />
               </div>
-
-
-              {/* PRIORITAS */}
 
               <div className="form-group">
                 <label>
@@ -1729,14 +1968,12 @@ function SemuaTiket() {
 
                 <input
                   value={
-                    selectedTicket.priority || "-"
+                    selectedTicket.priority ||
+                    "-"
                   }
                   readOnly
                 />
               </div>
-
-
-              {/* CREATED */}
 
               <div className="form-group">
                 <label>
@@ -1748,15 +1985,14 @@ function SemuaTiket() {
                     selectedTicket.created_at
                       ? new Date(
                           selectedTicket.created_at
-                        ).toLocaleString("id-ID")
+                        ).toLocaleString(
+                          "id-ID"
+                        )
                       : "-"
                   }
                   readOnly
                 />
               </div>
-
-
-              {/* UPDATED */}
 
               <div className="form-group">
                 <label>
@@ -1768,15 +2004,14 @@ function SemuaTiket() {
                     selectedTicket.updated_at
                       ? new Date(
                           selectedTicket.updated_at
-                        ).toLocaleString("id-ID")
+                        ).toLocaleString(
+                          "id-ID"
+                        )
                       : "-"
                   }
                   readOnly
                 />
               </div>
-
-
-              {/* CLOSED */}
 
               <div className="form-group">
                 <label>
@@ -1788,15 +2023,14 @@ function SemuaTiket() {
                     selectedTicket.closed_at
                       ? new Date(
                           selectedTicket.closed_at
-                        ).toLocaleString("id-ID")
+                        ).toLocaleString(
+                          "id-ID"
+                        )
                       : "-"
                   }
                   readOnly
                 />
               </div>
-
-
-              {/* DESCRIPTION */}
 
               <div className="form-group full">
                 <label>
@@ -1815,15 +2049,19 @@ function SemuaTiket() {
 
             </div>
 
-
             <div className="modal-actions">
 
               <button
                 type="button"
                 className="secondary-button"
                 onClick={() => {
-                  setShowDetailModal(false);
-                  setSelectedTicket(null);
+                  setShowDetailModal(
+                    false
+                  );
+
+                  setSelectedTicket(
+                    null
+                  );
                 }}
               >
                 Kembali
@@ -1835,7 +2073,6 @@ function SemuaTiket() {
         )}
 
       </Modal>
-
 
       {/* ======================================================
           MODAL TAMBAH / EDIT
@@ -1859,7 +2096,6 @@ function SemuaTiket() {
           ================================================== */}
 
           <div className="form-group">
-
             <label>
               Kode Tiket
             </label>
@@ -1867,17 +2103,15 @@ function SemuaTiket() {
             <input
               value={
                 editingTicket
-                  ? editingTicket.code || "-"
-                  : "AUTO - dibuat database"
+                  ? editingTicket.code
+                  : "AUTO"
               }
               readOnly
             />
-
           </div>
 
-
           {/* ==================================================
-              STATUS
+              STATUS WORKFLOW
           ================================================== */}
 
           <div className="form-group">
@@ -1886,75 +2120,112 @@ function SemuaTiket() {
               Status
             </label>
 
-            <select
-              name="status"
-              value={form.status}
-              onChange={handleStatusChange}
-              disabled={
-                !editingTicket ||
-                editingTicket.status === "Close"
-              }
+            {/* Status tidak lagi dropdown.
+                Status bergerak satu tahap melalui tombol. */}
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                flexWrap: "wrap",
+              }}
             >
+              <span
+                className={`ticket-status status-${(
+                  form.status ||
+                  "Pending"
+                )
+                  .toLowerCase()
+                  .replace(
+                    " ",
+                    "-"
+                  )}`}
+                style={{
+                  display:
+                    "inline-flex",
+                  alignItems:
+                    "center",
+                  minHeight:
+                    "36px",
+                }}
+              >
+                {form.status}
+              </span>
 
-              {!editingTicket ? (
-
-                <option value="Pending">
-                  Pending
-                </option>
-
-              ) : (
-
-                getAllowedNextStatuses(
-                  editingTicket.status
-                ).map((status) => (
-                  <option
-                    key={status}
-                    value={status}
-                  >
-                    {status}
-                  </option>
-                ))
-
+              {!editingTicket && (
+                <span
+                  style={{
+                    fontSize:
+                      "13px",
+                    color:
+                      "#667085",
+                  }}
+                >
+                  Status awal tiket
+                </span>
               )}
 
-            </select>
+              {editingTicket &&
+                form.status !==
+                  "Close" && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={
+                      handleAdvanceStatus
+                    }
+                    disabled={
+                      saving
+                    }
+                    style={{
+                      padding:
+                        "8px 12px",
+                    }}
+                  >
+                    Lanjut ke{" "}
+                    {
+                      getNextStatus(
+                        form.status
+                      )
+                    }
+                  </button>
+                )}
+            </div>
 
+            <small
+              style={{
+                display:
+                  "block",
+                marginTop:
+                  "8px",
+                color:
+                  "#667085",
+                lineHeight:
+                  1.5,
+              }}
+            >
+              {getStatusDescription(
+                form.status
+              )}
+            </small>
 
-            {!editingTicket && (
-              <small
-                style={{
-                  display: "block",
-                  marginTop: "6px",
-                  color: "#666",
-                }}
-              >
-                Tiket baru selalu dimulai dari
-                status Pending.
-              </small>
-            )}
-
-
-            {editingTicket && (
-              <small
-                style={{
-                  display: "block",
-                  marginTop: "6px",
-                  color: "#666",
-                }}
-              >
-                Alur status:
-                {" "}
-                Pending →
-                Open →
-                Assigned →
-                Progress →
-                Done →
-                Close
-              </small>
-            )}
+            <small
+              style={{
+                display:
+                  "block",
+                marginTop:
+                  "6px",
+                color:
+                  "#667085",
+                lineHeight:
+                  1.5,
+              }}
+            >
+              Alur: Pending → Open → Assigned → Progress → Done → Close
+            </small>
 
           </div>
-
 
           {/* ==================================================
               JUDUL
@@ -1968,16 +2239,20 @@ function SemuaTiket() {
 
             <input
               name="title"
-              value={form.title}
-              onChange={handleChange}
+              value={
+                form.title
+              }
+              onChange={
+                handleChange
+              }
               placeholder="Masukkan judul tiket"
               disabled={
-                editingTicket?.status === "Close"
+                editingTicket?.status ===
+                "Close"
               }
             />
 
           </div>
-
 
           {/* ==================================================
               PELAPOR
@@ -1990,10 +2265,15 @@ function SemuaTiket() {
             </label>
 
             <select
-              value={form.reporter_employee_id}
-              onChange={handleReporterChange}
+              value={
+                form.reporter_employee_id
+              }
+              onChange={
+                handleReporterChange
+              }
               disabled={
-                editingTicket?.status === "Close"
+                editingTicket?.status ===
+                "Close"
               }
             >
 
@@ -2001,23 +2281,28 @@ function SemuaTiket() {
                 Pilih pelapor
               </option>
 
-              {employees.map((employee) => (
-                <option
-                  key={employee.id}
-                  value={employee.id}
-                >
-                  {employee.name}
+              {employees.map(
+                (employee) => (
+                  <option
+                    key={
+                      employee.id
+                    }
+                    value={
+                      employee.id
+                    }
+                  >
+                    {employee.name}
 
-                  {employee.badge
-                    ? ` — ${employee.badge}`
-                    : ""}
-                </option>
-              ))}
+                    {employee.badge
+                      ? ` — ${employee.badge}`
+                      : ""}
+                  </option>
+                )
+              )}
 
             </select>
 
           </div>
-
 
           {/* ==================================================
               DEPARTMENT
@@ -2029,18 +2314,56 @@ function SemuaTiket() {
               Department
             </label>
 
-            <input
+            <select
               name="department"
-              value={form.department}
-              onChange={handleChange}
-              placeholder="Department"
-              disabled={
-                editingTicket?.status === "Close"
+              value={
+                form.department
               }
-            />
+              onChange={
+                handleChange
+              }
+              disabled={
+                editingTicket?.status ===
+                "Close"
+              }
+            >
+
+              <option value="">
+                Pilih Department
+              </option>
+
+              {departmentOptions.map(
+                (department) => (
+                  <option
+                    key={
+                      department
+                    }
+                    value={
+                      department
+                    }
+                  >
+                    {department}
+                  </option>
+                )
+              )}
+
+            </select>
+
+            <small
+              style={{
+                display:
+                  "block",
+                marginTop:
+                  "6px",
+                color:
+                  "#667085",
+                lineHeight:
+                  1.5,
+              }}
+            >
+            </small>
 
           </div>
-
 
           {/* ==================================================
               AREA
@@ -2054,10 +2377,15 @@ function SemuaTiket() {
 
             <select
               name="area"
-              value={form.area}
-              onChange={handleChange}
+              value={
+                form.area
+              }
+              onChange={
+                handleChange
+              }
               disabled={
-                editingTicket?.status === "Close"
+                editingTicket?.status ===
+                "Close"
               }
             >
 
@@ -2065,19 +2393,20 @@ function SemuaTiket() {
                 Pilih Area
               </option>
 
-              {ticketAreas.map((area) => (
-                <option
-                  key={area}
-                  value={area}
-                >
-                  {area}
-                </option>
-              ))}
+              {ticketAreas.map(
+                (area) => (
+                  <option
+                    key={area}
+                    value={area}
+                  >
+                    {area}
+                  </option>
+                )
+              )}
 
             </select>
 
           </div>
-
 
           {/* ==================================================
               TEKNISI
@@ -2091,83 +2420,140 @@ function SemuaTiket() {
 
             <select
               name="technician_id"
-              value={form.technician_id || ""}
-              onChange={handleTechnicianChange}
+              value={
+                form.technician_id ||
+                ""
+              }
+              onChange={
+                handleTechnicianChange
+              }
               disabled={
-                editingTicket?.status === "Close"
+                editingTicket?.status ===
+                  "Close" ||
+                !isTechnicianAllowed(
+                  form.status
+                )
               }
             >
 
-              <option value="">
-                Tanpa Teknisi
-              </option>
-
-              {technicians.map((technician) => {
-
-                const activeCount =
-                  getTechnicianActiveTicketCount(
-                    technician.id,
-                    editingTicket?.id || null
-                  );
-
-                const maxTickets =
-                  Number(
-                    technician.max_active_tickets
-                  ) || 5;
-
-                const full =
-                  activeCount >= maxTickets;
-
-                const name =
-                  technician.employees?.name ||
-                  "Teknisi";
-
-                const badge =
-                  technician.employees?.badge;
-
-                const disabled =
-                  full &&
-                  !["Done", "Close"].includes(
-                    form.status
-                  );
-
-                return (
-                  <option
-                    key={technician.id}
-                    value={String(technician.id)}
-                    disabled={disabled}
-                  >
-                    {name}
-
-                    {badge
-                      ? ` — ${badge}`
-                      : ""}
-
-                    {` (${activeCount}/${maxTickets})`}
-
-                    {full
-                      ? " — PENUH"
-                      : ""}
+              {!isTechnicianAllowed(
+                form.status
+              ) ? (
+                <option value="">
+                  Belum ada teknisi
+                </option>
+              ) : (
+                <>
+                  <option value="">
+                    Pilih Teknisi
                   </option>
-                );
-              })}
+
+                  {technicians.map(
+                    (technician) => {
+
+                      const activeCount =
+                        getTechnicianActiveTicketCount(
+                          technician.id,
+                          editingTicket?.id ||
+                            null
+                        );
+
+                      const maxTickets =
+                        Number(
+                          technician.max_active_tickets
+                        ) || 5;
+
+                      const full =
+                        activeCount >=
+                        maxTickets;
+
+                      const name =
+                        technician
+                          .employees
+                          ?.name ||
+                        "Teknisi";
+
+                      const badge =
+                        technician
+                          .employees
+                          ?.badge;
+
+                      const disabled =
+                        full &&
+                        [
+                          "Assigned",
+                          "Progress",
+                        ].includes(
+                          form.status
+                        );
+
+                      return (
+                        <option
+                          key={
+                            technician.id
+                          }
+                          value={String(
+                            technician.id
+                          )}
+                          disabled={
+                            disabled
+                          }
+                        >
+                          {name}
+
+                          {badge
+                            ? ` — ${badge}`
+                            : ""}
+
+                          {` (${activeCount}/${maxTickets})`}
+
+                          {full
+                            ? " — PENUH"
+                            : ""}
+                        </option>
+                      );
+                    }
+                  )}
+                </>
+              )}
 
             </select>
 
-
-            <small
-              style={{
-                display: "block",
-                marginTop: "6px",
-                color: "#666",
-              }}
-            >
-              Angka menunjukkan jumlah tiket
-              aktif / maksimal tiket teknisi.
-            </small>
+            {!isTechnicianAllowed(
+              form.status
+            ) ? (
+              <small
+                style={{
+                  display:
+                    "block",
+                  marginTop:
+                    "6px",
+                  color:
+                    "#667085",
+                  lineHeight:
+                    1.5,
+                }}
+              >
+                Teknisi belum ditentukan. Teknisi baru dipilih saat status Assigned.
+              </small>
+            ) : (
+              <small
+                style={{
+                  display:
+                    "block",
+                  marginTop:
+                    "6px",
+                  color:
+                    "#667085",
+                  lineHeight:
+                    1.5,
+                }}
+              >
+                Angka menunjukkan jumlah tiket aktif / maksimal tiket teknisi.
+              </small>
+            )}
 
           </div>
-
 
           {/* ==================================================
               PRIORITAS
@@ -2181,26 +2567,36 @@ function SemuaTiket() {
 
             <select
               name="priority"
-              value={form.priority}
-              onChange={handleChange}
+              value={
+                form.priority
+              }
+              onChange={
+                handleChange
+              }
               disabled={
-                editingTicket?.status === "Close"
+                editingTicket?.status ===
+                "Close"
               }
             >
 
-              {priorities.map((priority) => (
-                <option
-                  key={priority}
-                  value={priority}
-                >
-                  {priority}
-                </option>
-              ))}
+              {priorities.map(
+                (priority) => (
+                  <option
+                    key={
+                      priority
+                    }
+                    value={
+                      priority
+                    }
+                  >
+                    {priority}
+                  </option>
+                )
+              )}
 
             </select>
 
           </div>
-
 
           {/* ==================================================
               DESKRIPSI
@@ -2215,11 +2611,16 @@ function SemuaTiket() {
             <textarea
               name="description"
               rows="5"
-              value={form.description}
-              onChange={handleChange}
+              value={
+                form.description
+              }
+              onChange={
+                handleChange
+              }
               placeholder="Tuliskan detail permasalahan..."
               disabled={
-                editingTicket?.status === "Close"
+                editingTicket?.status ===
+                "Close"
               }
             />
 
@@ -2227,38 +2628,45 @@ function SemuaTiket() {
 
         </div>
 
-
         {/* ======================================================
             INFO
         ====================================================== */}
 
         <div className="modal-info">
 
-          💡 <strong>
+          💡{" "}
+          <strong>
             Informasi:
           </strong>{" "}
 
           Pelapor berasal dari data pegawai aktif.
-          Teknisi berasal dari tabel teknisi aktif.
-          Tiket aktif dihitung dari status Pending,
-          Open, Assigned, dan Progress.
-          Status Done dan Close tidak dihitung
-          sebagai tiket aktif.
 
           <br />
-          <br />
 
-          🔢 <strong>
-            Kode tiket:
-          </strong>{" "}
-
-          Kode tiket dibuat otomatis oleh database
-          setelah tiket berhasil disimpan.
+          Teknisi hanya berasal dari tabel teknisi aktif.
 
           <br />
+
+          Status Pending dan Open belum memiliki teknisi.
+
           <br />
 
-          📝 <strong>
+          Status Assigned, Progress, Done, dan Close wajib memiliki teknisi.
+
+          <br />
+
+          Beban tiket aktif teknisi dihitung dari status Assigned dan Progress.
+
+          <br />
+
+          Status Done dan Close tidak dihitung sebagai tiket aktif.
+
+          <br />
+
+          <br />
+
+          📝{" "}
+          <strong>
             Log tiket:
           </strong>{" "}
 
@@ -2266,7 +2674,6 @@ function SemuaTiket() {
           dicatat otomatis oleh database.
 
         </div>
-
 
         {/* ======================================================
             ERROR
@@ -2278,7 +2685,6 @@ function SemuaTiket() {
           </div>
         )}
 
-
         {/* ======================================================
             BUTTON
         ====================================================== */}
@@ -2288,19 +2694,27 @@ function SemuaTiket() {
           <button
             type="button"
             className="secondary-button"
-            onClick={closeModal}
-            disabled={saving}
+            onClick={
+              closeModal
+            }
+            disabled={
+              saving
+            }
           >
             Kembali
           </button>
 
-
-          {editingTicket?.status !== "Close" && (
+          {editingTicket?.status !==
+            "Close" && (
             <button
               type="button"
               className="primary-button"
-              onClick={handleSubmit}
-              disabled={saving}
+              onClick={
+                handleSubmit
+              }
+              disabled={
+                saving
+              }
             >
               {saving
                 ? "⏳ Menyimpan..."

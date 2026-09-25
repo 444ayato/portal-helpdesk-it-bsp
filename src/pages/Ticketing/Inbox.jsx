@@ -1,661 +1,2086 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
 import { supabase } from "../../lib/supabaseClient";
 
-function Inbox() {
-  // ============================================================
-  // STATE
-  // ============================================================
+/* ============================================================
+   KONSTANTA
+============================================================ */
 
-  const [messages, setMessages] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+const READ_STORAGE_KEY =
+  "ticketing_inbox_read_ids";
 
-  // Menyimpan ID log yang sudah dibaca
-  // Hanya di browser/localStorage karena saat ini
-  // ticket_logs belum memiliki kolom read/unread.
-  const [readIds, setReadIds] = useState(() => {
-    try {
-      const saved = localStorage.getItem(
-        "ticketing_inbox_read_ids"
+const ACTIONABLE_STATUS = [
+  "Open",
+  "Assigned",
+  "Progress",
+  "Done",
+];
+
+/* ============================================================
+   ICON
+============================================================ */
+
+function BellIcon({ size = 20 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M18 8C18 4.686 15.314 2 12 2C8.686 2 6 4.686 6 8C6 14 3.5 14 3.5 17H20.5C20.5 14 18 14 18 8Z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9.5 20C10.1 21.2 10.9 22 12 22C13.1 22 13.9 21.2 14.5 20"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function EyeIcon({ size = 16 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M2.5 12C2.5 12 6 5.5 12 5.5C18 5.5 21.5 12 21.5 12C21.5 12 18 18.5 12 18.5C6 18.5 2.5 12 2.5 12Z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle
+        cx="12"
+        cy="12"
+        r="2.7"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
+    </svg>
+  );
+}
+
+function CheckIcon({ size = 16 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M5 12.5L9.2 16.5L19 7.5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function CloseIcon({ size = 18 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M6 6L18 18"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M18 6L6 18"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function ArrowRightIcon({ size = 16 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M5 12H19"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M13 6L19 12L13 18"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function RefreshIcon({ size = 17 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M20 11C19.5 7.1 16.2 4 12 4C7.6 4 4 7.6 4 12C4 16.4 7.6 20 12 20C15.2 20 18 18.1 19.3 15.4"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M20 5V11H14"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function TicketIcon({ size = 20 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M20 13.2V17.2C20 18.2 19.2 19 18.2 19H5.8C4.8 19 4 18.2 4 17.2V13.2C5.1 13.2 6 12.3 6 11.2C6 10.1 5.1 9.2 4 9.2V6.8C4 5.8 4.8 5 5.8 5H18.2C19.2 5 20 5.8 20 6.8V9.2C18.9 9.2 18 10.1 18 11.2C18 12.3 18.9 13.2 20 13.2Z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M10 8.5H15"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M10 12H15"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M10 15.5H13"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/* ============================================================
+   HELPER
+============================================================ */
+
+function formatDateTime(value) {
+  if (!value) {
+    return "-";
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "-";
+  }
+
+  return new Intl.DateTimeFormat(
+    "id-ID",
+    {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }
+  ).format(date);
+}
+
+function getActionLabel(action) {
+  switch (action) {
+    case "CREATE":
+      return "Tiket dibuat";
+
+    case "STATUS_CHANGE":
+      return "Perubahan status";
+
+    case "TECHNICIAN_CHANGE":
+      return "Perubahan teknisi";
+
+    case "UPDATE":
+      return "Tiket diperbarui";
+
+    case "DELETE":
+      return "Tiket dihapus";
+
+    default:
+      return action || "Aktivitas tiket";
+  }
+}
+
+function getActionClass(action) {
+  switch (action) {
+    case "CREATE":
+      return "create";
+
+    case "STATUS_CHANGE":
+      return "status";
+
+    case "TECHNICIAN_CHANGE":
+      return "technician";
+
+    default:
+      return "default";
+  }
+}
+
+function isActionableLog(log) {
+  if (!log) {
+    return false;
+  }
+
+  if (log.action === "CREATE") {
+    return true;
+  }
+
+  if (log.action === "TECHNICIAN_CHANGE") {
+    return true;
+  }
+
+  if (
+    log.action === "STATUS_CHANGE" &&
+    ACTIONABLE_STATUS.includes(
+      log.new_status
+    )
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function getNotificationMessage(log) {
+  if (!log) {
+    return "Terdapat aktivitas baru pada tiket.";
+  }
+
+  if (log.action === "CREATE") {
+    return "Tiket baru telah dibuat dan masuk ke sistem helpdesk.";
+  }
+
+  if (
+    log.action === "TECHNICIAN_CHANGE"
+  ) {
+    return "Teknisi pada tiket mengalami perubahan penugasan.";
+  }
+
+  if (
+    log.action === "STATUS_CHANGE"
+  ) {
+    if (
+      log.old_status &&
+      log.new_status
+    ) {
+      return `Status tiket berubah dari ${log.old_status} menjadi ${log.new_status}.`;
+    }
+
+    return `Status tiket sekarang ${log.new_status || "-"}.`;
+  }
+
+  return "Terdapat aktivitas baru pada tiket.";
+}
+
+function getStatusClass(status) {
+  return String(status || "")
+    .toLowerCase()
+    .replace(/\s+/g, "-");
+}
+
+function readStoredIds() {
+  try {
+    const raw =
+      localStorage.getItem(
+        READ_STORAGE_KEY
       );
 
-      return saved
-        ? JSON.parse(saved)
-        : [];
-    } catch (err) {
-      console.error(
-        "Gagal membaca status inbox:",
-        err
-      );
-
+    if (!raw) {
       return [];
     }
-  });
 
-  // ============================================================
-  // SIMPAN STATUS READ KE LOCAL STORAGE
-  // ============================================================
+    const parsed = JSON.parse(raw);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        "ticketing_inbox_read_ids",
-        JSON.stringify(readIds)
-      );
-    } catch (err) {
-      console.error(
-        "Gagal menyimpan status inbox:",
-        err
-      );
-    }
-  }, [readIds]);
+    return Array.isArray(parsed)
+      ? parsed
+      : [];
+  } catch {
+    return [];
+  }
+}
 
-  // ============================================================
-  // FORMAT ACTION
-  // ============================================================
+function saveStoredIds(ids) {
+  try {
+    localStorage.setItem(
+      READ_STORAGE_KEY,
+      JSON.stringify(ids)
+    );
+  } catch {
+    // Abaikan jika localStorage tidak tersedia.
+  }
+}
 
-  const getActionTitle = (action) => {
-    switch (action) {
-      case "CREATE":
-        return "Tiket Baru Dibuat";
+/* ============================================================
+   COMPONENT
+============================================================ */
 
-      case "STATUS_CHANGE":
-        return "Status Tiket Berubah";
+function Inbox({
+  setCurrentPage,
+}) {
+  const [logs, setLogs] = useState([]);
+  const [readIds, setReadIds] =
+    useState(() => readStoredIds());
 
-      case "TECHNICIAN_CHANGE":
-        return "Teknisi Tiket Berubah";
+  const [selectedNotification, setSelectedNotification] =
+    useState(null);
 
-      case "UPDATE":
-        return "Data Tiket Diperbarui";
+  const [loading, setLoading] =
+    useState(true);
 
-      case "DELETE":
-        return "Tiket Dihapus";
+  const [refreshing, setRefreshing] =
+    useState(false);
 
-      default:
-        return "Aktivitas Tiket";
-    }
-  };
+  const [error, setError] =
+    useState("");
 
-  // ============================================================
-  // FORMAT MESSAGE
-  // ============================================================
+  const [showUnreadOnly, setShowUnreadOnly] =
+    useState(false);
 
-  const getMessage = (log) => {
-    const ticketCode =
-      log?.tickets?.code ||
-      "Tiket";
+  /* ==========================================================
+     LOAD DATA
+  ========================================================== */
 
-    const ticketTitle =
-      log?.tickets?.title ||
-      "";
+  const loadInbox = useCallback(
+    async ({
+      silent = false,
+    } = {}) => {
+      setError("");
 
-    switch (log.action) {
-      case "CREATE":
-        return `Tiket ${ticketCode} berhasil dibuat${
-          ticketTitle
-            ? ` dengan judul "${ticketTitle}"`
-            : ""
-        }.`;
+      if (silent) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
 
-      case "STATUS_CHANGE":
-        return `Status tiket ${ticketCode} berubah dari ${
-          log.old_status || "-"
-        } menjadi ${
-          log.new_status || "-"
-        }.`;
-
-      case "TECHNICIAN_CHANGE":
-        return `Teknisi untuk tiket ${ticketCode} mengalami perubahan.`;
-
-      case "UPDATE":
-        return `Data tiket ${ticketCode} diperbarui.`;
-
-      case "DELETE":
-        return `Tiket ${ticketCode} dihapus.`;
-
-      default:
-        return (
-          log.notes ||
-          `Aktivitas pada tiket ${ticketCode}.`
-        );
-    }
-  };
-
-  // ============================================================
-  // FORMAT WAKTU
-  // ============================================================
-
-  const formatDateTime = (value) => {
-    if (!value) {
-      return "-";
-    }
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) {
-      return "-";
-    }
-
-    return date.toLocaleString("id-ID", {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-  };
-
-  // ============================================================
-  // ICON ACTION
-  // ============================================================
-
-  const getActionIcon = (action) => {
-    switch (action) {
-      case "CREATE":
-        return "🎫";
-
-      case "STATUS_CHANGE":
-        return "🔄";
-
-      case "TECHNICIAN_CHANGE":
-        return "👨‍🔧";
-
-      case "UPDATE":
-        return "✏️";
-
-      case "DELETE":
-        return "🗑️";
-
-      default:
-        return "🔔";
-    }
-  };
-
-  // ============================================================
-  // AMBIL DATA TICKET LOGS
-  // ============================================================
-
-  const fetchMessages = async () => {
-    setLoading(true);
-    setError("");
-
-    try {
-      const {
-        data,
-        error: fetchError,
-      } = await supabase
-        .from("ticket_logs")
-        .select(`
-          id,
-          ticket_id,
-          action,
-          old_status,
-          new_status,
-          notes,
-          performed_by,
-          created_at,
-          tickets (
-            id,
-            code,
-            title,
-            reporter,
-            department,
-            area,
-            technician_id,
-            priority,
-            status
+      try {
+        const {
+          data,
+          error: queryError,
+        } = await supabase
+          .from("ticket_logs")
+          .select(
+            `
+              id,
+              ticket_id,
+              action,
+              old_status,
+              new_status,
+              notes,
+              performed_by,
+              created_at,
+              tickets (
+                id,
+                code,
+                title,
+                reporter,
+                department,
+                area,
+                technician_id,
+                priority,
+                status,
+                description,
+                created_at,
+                updated_at,
+                closed_at
+              )
+            `
           )
-        `)
-        .order("created_at", {
-          ascending: false,
-        })
-        .limit(100);
+          .order(
+            "created_at",
+            {
+              ascending: false,
+            }
+          )
+          .limit(150);
 
-      if (fetchError) {
+        if (queryError) {
+          console.error(
+            "Gagal memuat Inbox:",
+            queryError
+          );
+
+          throw queryError;
+        }
+
+        setLogs(
+          Array.isArray(data)
+            ? data
+            : []
+        );
+      } catch (queryError) {
         console.error(
-          "Gagal mengambil inbox:",
-          fetchError
+          "Inbox error:",
+          queryError
         );
 
         setError(
-          "Gagal mengambil notifikasi tiket dari database. " +
-            fetchError.message
+          "Data Inbox tidak dapat dimuat. Silakan coba lagi."
         );
-
-        setMessages([]);
-        return;
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
-
-      setMessages(data || []);
-    } catch (err) {
-      console.error(
-        "ERROR FETCH INBOX:",
-        err
-      );
-
-      setError(
-        "Terjadi kesalahan saat mengambil inbox. " +
-          (err?.message || "")
-      );
-
-      setMessages([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // ============================================================
-  // INITIAL LOAD
-  // ============================================================
+    },
+    []
+  );
 
   useEffect(() => {
-    fetchMessages();
-  }, []);
+    loadInbox();
+  }, [loadInbox]);
 
-  // ============================================================
-  // JUMLAH BELUM DIBACA
-  // ============================================================
+  /* ==========================================================
+     NOTIFICATION DATA
+  ========================================================== */
 
-  const unread = useMemo(() => {
-    return messages.filter(
-      (message) =>
-        !readIds.includes(message.id)
-    ).length;
-  }, [messages, readIds]);
+  const notifications =
+    useMemo(() => {
+      const sorted = [...logs].sort(
+        (a, b) =>
+          new Date(b.created_at).getTime() -
+          new Date(a.created_at).getTime()
+      );
 
-  // ============================================================
-  // TANDAI SATU SUDAH DIBACA
-  // ============================================================
+      /*
+       * Inbox bukan riwayat lengkap.
+       *
+       * Hanya ambil aktivitas yang actionable
+       * dan satu notifikasi terbaru per tiket.
+       */
+      const seenTickets =
+        new Set();
 
-  const markRead = (id) => {
-    if (!id) {
+      const result = [];
+
+      for (const log of sorted) {
+        if (!isActionableLog(log)) {
+          continue;
+        }
+
+        const ticketId =
+          log.ticket_id ||
+          log.tickets?.id;
+
+        if (!ticketId) {
+          continue;
+        }
+
+        if (
+          seenTickets.has(
+            ticketId
+          )
+        ) {
+          continue;
+        }
+
+        seenTickets.add(ticketId);
+
+        result.push(log);
+      }
+
+      return result.slice(0, 30);
+    }, [logs]);
+
+  const unreadCount =
+    useMemo(() => {
+      return notifications.filter(
+        (item) =>
+          !readIds.includes(
+            item.id
+          )
+      ).length;
+    }, [
+      notifications,
+      readIds,
+    ]);
+
+  const displayedNotifications =
+    useMemo(() => {
+      if (!showUnreadOnly) {
+        return notifications;
+      }
+
+      return notifications.filter(
+        (item) =>
+          !readIds.includes(
+            item.id
+          )
+      );
+    }, [
+      notifications,
+      readIds,
+      showUnreadOnly,
+    ]);
+
+  /* ==========================================================
+     READ / UNREAD
+  ========================================================== */
+
+  const markAsRead = (
+    notificationId
+  ) => {
+    if (!notificationId) {
       return;
     }
 
-    setReadIds((prev) => {
-      if (prev.includes(id)) {
-        return prev;
+    setReadIds((current) => {
+      if (
+        current.includes(
+          notificationId
+        )
+      ) {
+        return current;
       }
 
-      return [
-        ...prev,
-        id,
+      const next = [
+        ...current,
+        notificationId,
       ];
+
+      saveStoredIds(next);
+
+      return next;
     });
   };
 
-  // ============================================================
-  // TANDAI SEMUA SUDAH DIBACA
-  // ============================================================
+  const markAsUnread = (
+    notificationId
+  ) => {
+    if (!notificationId) {
+      return;
+    }
 
-  const markAllRead = () => {
-    const ids = messages.map(
-      (message) => message.id
+    setReadIds((current) => {
+      const next =
+        current.filter(
+          (id) =>
+            id !==
+            notificationId
+        );
+
+      saveStoredIds(next);
+
+      return next;
+    });
+  };
+
+  const markAllAsRead = () => {
+    const ids = notifications.map(
+      (item) => item.id
     );
 
-    setReadIds((prev) => {
-      return Array.from(
+    setReadIds((current) => {
+      const merged = Array.from(
         new Set([
-          ...prev,
+          ...current,
           ...ids,
         ])
       );
+
+      saveStoredIds(merged);
+
+      return merged;
     });
   };
 
-  // ============================================================
-  // HAPUS STATUS READ UNTUK DATA YANG SUDAH TIDAK ADA
-  // ============================================================
+  /* ==========================================================
+     OPEN DETAIL
+  ========================================================== */
 
-  useEffect(() => {
-    if (!messages.length) {
+  const openTicketDetail = (
+    notification
+  ) => {
+    if (!notification) {
       return;
     }
 
-    const currentIds = new Set(
-      messages.map(
-        (message) => message.id
-      )
+    markAsRead(
+      notification.id
     );
 
-    setReadIds((prev) => {
-      const cleaned = prev.filter(
-        (id) =>
-          currentIds.has(id)
+    setSelectedNotification(
+      notification
+    );
+  };
+
+  const closeTicketDetail = () => {
+    setSelectedNotification(
+      null
+    );
+  };
+
+  const openAllTickets = () => {
+    setSelectedNotification(
+      null
+    );
+
+    if (
+      typeof setCurrentPage ===
+      "function"
+    ) {
+      setCurrentPage(
+        "semua-tiket"
       );
+    }
+  };
 
+  /* ==========================================================
+     KEYBOARD MODAL
+  ========================================================== */
+
+  useEffect(() => {
+    if (!selectedNotification) {
+      return undefined;
+    }
+
+    const handleKeyDown = (
+      event
+    ) => {
       if (
-        cleaned.length ===
-        prev.length
+        event.key === "Escape"
       ) {
-        return prev;
+        closeTicketDetail();
       }
+    };
 
-      return cleaned;
-    });
-  }, [messages]);
+    window.addEventListener(
+      "keydown",
+      handleKeyDown
+    );
 
-  // ============================================================
-  // RENDER
-  // ============================================================
+    return () => {
+      window.removeEventListener(
+        "keydown",
+        handleKeyDown
+      );
+    };
+  }, [
+    selectedNotification,
+  ]);
+
+  /* ==========================================================
+     RENDER
+  ========================================================== */
 
   return (
-    <div className="page">
+    <>
+      <style>
+        {`
+          .bsp-inbox-page {
+            width: 100%;
+            max-width: 1480px;
+            margin: 0 auto;
+            color: #172033;
+          }
 
-      {/* ======================================================
-          HEADER
-      ====================================================== */}
+          .bsp-inbox-header {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 24px;
+            margin-bottom: 24px;
+          }
 
-      <div className="page-heading">
+          .bsp-inbox-eyebrow {
+            display: block;
+            margin-bottom: 7px;
+            color: #1769aa;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: .13em;
+            text-transform: uppercase;
+          }
 
-        <div>
-          <div className="eyebrow">
-            TICKETING
-          </div>
+          .bsp-inbox-title {
+            margin: 0;
+            color: #14213d;
+            font-size: clamp(26px, 3vw, 34px);
+            line-height: 1.12;
+            letter-spacing: -.025em;
+          }
 
-          <h1>
-            📥 Inbox
-          </h1>
+          .bsp-inbox-subtitle {
+            max-width: 680px;
+            margin: 9px 0 0;
+            color: #667085;
+            font-size: 14px;
+            line-height: 1.65;
+          }
 
-          <p>
-            Notifikasi dan aktivitas terbaru tiket helpdesk.
-          </p>
-        </div>
+          .bsp-inbox-header-actions {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            flex-shrink: 0;
+          }
 
-        <div className="inbox-count">
-          🔔 {unread} belum dibaca
-        </div>
+          .bsp-inbox-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            min-height: 40px;
+            padding: 0 14px;
+            border: 1px solid #d7dee8;
+            border-radius: 8px;
+            background: #ffffff;
+            color: #344054;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition:
+              border-color .18s ease,
+              background .18s ease,
+              color .18s ease,
+              transform .18s ease;
+          }
 
-      </div>
+          .bsp-inbox-button:hover {
+            border-color: #9eb7d0;
+            background: #f8fafc;
+          }
 
-      {/* ======================================================
-          ERROR
-      ====================================================== */}
+          .bsp-inbox-button:active {
+            transform: translateY(1px);
+          }
 
-      {error && (
-        <div
-          className="login-error"
-          style={{
-            marginBottom: "16px",
-          }}
-        >
-          ⚠️ {error}
-        </div>
-      )}
+          .bsp-inbox-button.primary {
+            border-color: #1769aa;
+            background: #1769aa;
+            color: #ffffff;
+          }
 
-      {/* ======================================================
-          CONTENT
-      ====================================================== */}
+          .bsp-inbox-button.primary:hover {
+            border-color: #12588e;
+            background: #12588e;
+          }
 
-      <section className="content-card">
+          .bsp-inbox-button:disabled {
+            opacity: .55;
+            cursor: not-allowed;
+            transform: none;
+          }
 
-        {/* ====================================================
-            HEADER CARD
-        ==================================================== */}
+          .bsp-inbox-summary {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 18px;
+          }
 
-        <div className="card-heading">
+          .bsp-inbox-summary-card {
+            min-height: 92px;
+            padding: 18px 20px;
+            border: 1px solid #e3e8ef;
+            border-radius: 10px;
+            background: #ffffff;
+            box-shadow: 0 2px 10px rgba(15, 35, 60, .035);
+          }
 
+          .bsp-inbox-summary-label {
+            display: block;
+            margin-bottom: 8px;
+            color: #667085;
+            font-size: 12px;
+            font-weight: 700;
+          }
+
+          .bsp-inbox-summary-value {
+            display: block;
+            color: #14213d;
+            font-size: 25px;
+            line-height: 1;
+            font-weight: 800;
+          }
+
+          .bsp-inbox-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 13px 16px;
+            margin-bottom: 12px;
+            border: 1px solid #e3e8ef;
+            border-radius: 9px;
+            background: #f8fafc;
+          }
+
+          .bsp-inbox-toolbar-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+          }
+
+          .bsp-inbox-filter {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            color: #475467;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            user-select: none;
+          }
+
+          .bsp-inbox-filter input {
+            width: 16px;
+            height: 16px;
+            accent-color: #1769aa;
+            cursor: pointer;
+          }
+
+          .bsp-inbox-toolbar-count {
+            color: #667085;
+            font-size: 12px;
+            font-weight: 600;
+          }
+
+          .bsp-inbox-error {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 13px 15px;
+            margin-bottom: 12px;
+            border: 1px solid #f0c5c5;
+            border-radius: 9px;
+            background: #fff7f7;
+            color: #a52d2d;
+            font-size: 13px;
+            line-height: 1.5;
+          }
+
+          .bsp-inbox-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+          }
+
+          .bsp-inbox-item {
+            position: relative;
+            display: grid;
+            grid-template-columns: 4px minmax(0, 1fr) auto;
+            gap: 0;
+            overflow: hidden;
+            border: 1px solid #e1e7ef;
+            border-radius: 10px;
+            background: #ffffff;
+            box-shadow: 0 2px 10px rgba(15, 35, 60, .025);
+            transition:
+              border-color .18s ease,
+              box-shadow .18s ease,
+              transform .18s ease;
+          }
+
+          .bsp-inbox-item:hover {
+            border-color: #c6d4e2;
+            box-shadow: 0 6px 18px rgba(15, 35, 60, .055);
+            transform: translateY(-1px);
+          }
+
+          .bsp-inbox-item.unread {
+            border-color: #c8dced;
+            background: #fbfdff;
+          }
+
+          .bsp-inbox-item-accent {
+            background: #cbd5e1;
+          }
+
+          .bsp-inbox-item.unread .bsp-inbox-item-accent {
+            background: #1769aa;
+          }
+
+          .bsp-inbox-item-main {
+            min-width: 0;
+            padding: 17px 18px;
+          }
+
+          .bsp-inbox-item-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            margin-bottom: 9px;
+          }
+
+          .bsp-inbox-item-meta {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 7px;
+            min-width: 0;
+          }
+
+          .bsp-inbox-action {
+            display: inline-flex;
+            align-items: center;
+            min-height: 25px;
+            padding: 0 8px;
+            border-radius: 5px;
+            background: #eef4f8;
+            color: #315d7e;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: .035em;
+            text-transform: uppercase;
+          }
+
+          .bsp-inbox-action.create {
+            background: #edf7f2;
+            color: #24724e;
+          }
+
+          .bsp-inbox-action.status {
+            background: #eef5fb;
+            color: #1c5f8d;
+          }
+
+          .bsp-inbox-action.technician {
+            background: #f3f0fa;
+            color: #604a8d;
+          }
+
+          .bsp-inbox-code {
+            color: #1769aa;
+            font-size: 12px;
+            font-weight: 800;
+          }
+
+          .bsp-inbox-time {
+            flex-shrink: 0;
+            color: #98a2b3;
+            font-size: 11px;
+            white-space: nowrap;
+          }
+
+          .bsp-inbox-item-title {
+            margin: 0 0 5px;
+            color: #172033;
+            font-size: 15px;
+            line-height: 1.4;
+            font-weight: 750;
+          }
+
+          .bsp-inbox-message {
+            max-width: 900px;
+            margin: 0;
+            color: #667085;
+            font-size: 13px;
+            line-height: 1.55;
+          }
+
+          .bsp-inbox-item-info {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 12px;
+          }
+
+          .bsp-inbox-status {
+            display: inline-flex;
+            align-items: center;
+            min-height: 24px;
+            padding: 0 8px;
+            border: 1px solid #e0e6ed;
+            border-radius: 5px;
+            background: #f8fafc;
+            color: #475467;
+            font-size: 11px;
+            font-weight: 750;
+          }
+
+          .bsp-inbox-status.status-open {
+            border-color: #c8dced;
+            background: #f1f7fc;
+            color: #1e628f;
+          }
+
+          .bsp-inbox-status.status-assigned {
+            border-color: #d7d0eb;
+            background: #f7f4fc;
+            color: #604a8d;
+          }
+
+          .bsp-inbox-status.status-progress {
+            border-color: #c9dfef;
+            background: #eff7fb;
+            color: #286b8e;
+          }
+
+          .bsp-inbox-status.status-done {
+            border-color: #c6dfd0;
+            background: #f0f8f3;
+            color: #287249;
+          }
+
+          .bsp-inbox-priority {
+            color: #667085;
+            font-size: 11px;
+            font-weight: 650;
+          }
+
+          .bsp-inbox-item-actions {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+            border-left: 1px solid #edf0f4;
+            background: #fcfdfe;
+          }
+
+          .bsp-inbox-view-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            min-height: 36px;
+            padding: 0 12px;
+            border: 1px solid #cad8e5;
+            border-radius: 7px;
+            background: #ffffff;
+            color: #1769aa;
+            font: inherit;
+            font-size: 12px;
+            font-weight: 750;
+            white-space: nowrap;
+            cursor: pointer;
+            transition:
+              background .18s ease,
+              border-color .18s ease,
+              color .18s ease;
+          }
+
+          .bsp-inbox-view-button:hover {
+            border-color: #1769aa;
+            background: #f1f7fb;
+          }
+
+          .bsp-inbox-read-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 34px;
+            height: 34px;
+            margin-left: 6px;
+            border: 1px solid #d7dee8;
+            border-radius: 7px;
+            background: #ffffff;
+            color: #667085;
+            cursor: pointer;
+          }
+
+          .bsp-inbox-read-button:hover {
+            border-color: #aab9c8;
+            background: #f8fafc;
+            color: #344054;
+          }
+
+          .bsp-inbox-empty {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 310px;
+            padding: 40px 24px;
+            border: 1px dashed #d5dde7;
+            border-radius: 10px;
+            background: #ffffff;
+            text-align: center;
+          }
+
+          .bsp-inbox-empty-icon {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 54px;
+            height: 54px;
+            margin-bottom: 15px;
+            border-radius: 50%;
+            background: #f1f5f9;
+            color: #64748b;
+          }
+
+          .bsp-inbox-empty h3 {
+            margin: 0 0 6px;
+            color: #344054;
+            font-size: 16px;
+          }
+
+          .bsp-inbox-empty p {
+            max-width: 480px;
+            margin: 0;
+            color: #98a2b3;
+            font-size: 13px;
+            line-height: 1.6;
+          }
+
+          .bsp-inbox-loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 300px;
+            color: #667085;
+            font-size: 13px;
+          }
+
+          .bsp-inbox-spinner {
+            width: 18px;
+            height: 18px;
+            margin-right: 9px;
+            border: 2px solid #d9e3ec;
+            border-top-color: #1769aa;
+            border-radius: 50%;
+            animation: bspInboxSpin .75s linear infinite;
+          }
+
+          @keyframes bspInboxSpin {
+            to {
+              transform: rotate(360deg);
+            }
+          }
+
+          /* =====================================================
+             MODAL DETAIL TIKET
+          ===================================================== */
+
+          .bsp-inbox-modal-backdrop {
+            position: fixed;
+            z-index: 9999;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background: rgba(15, 23, 42, .52);
+            backdrop-filter: blur(2px);
+          }
+
+          .bsp-inbox-modal {
+            width: min(760px, 100%);
+            max-height: min(780px, calc(100vh - 48px));
+            overflow: hidden;
+            border: 1px solid #dbe3ec;
+            border-radius: 12px;
+            background: #ffffff;
+            box-shadow: 0 24px 70px rgba(15, 23, 42, .22);
+          }
+
+          .bsp-inbox-modal-header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 18px;
+            padding: 20px 22px;
+            border-bottom: 1px solid #e7ebf0;
+          }
+
+          .bsp-inbox-modal-eyebrow {
+            display: block;
+            margin-bottom: 6px;
+            color: #1769aa;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+          }
+
+          .bsp-inbox-modal-title {
+            margin: 0;
+            color: #172033;
+            font-size: 20px;
+            line-height: 1.35;
+          }
+
+          .bsp-inbox-modal-code {
+            display: inline-block;
+            margin-top: 5px;
+            color: #667085;
+            font-size: 12px;
+            font-weight: 700;
+          }
+
+          .bsp-inbox-modal-close {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 34px;
+            height: 34px;
+            flex-shrink: 0;
+            border: 1px solid #d9e1ea;
+            border-radius: 7px;
+            background: #ffffff;
+            color: #667085;
+            cursor: pointer;
+          }
+
+          .bsp-inbox-modal-close:hover {
+            background: #f8fafc;
+            color: #344054;
+          }
+
+          .bsp-inbox-modal-body {
+            max-height: calc(100vh - 250px);
+            overflow-y: auto;
+            padding: 22px;
+          }
+
+          .bsp-inbox-modal-status-row {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 20px;
+          }
+
+          .bsp-inbox-modal-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 13px;
+          }
+
+          .bsp-inbox-detail-field {
+            min-width: 0;
+            padding: 13px 14px;
+            border: 1px solid #e5e9ef;
+            border-radius: 8px;
+            background: #fbfcfd;
+          }
+
+          .bsp-inbox-detail-field.full {
+            grid-column: 1 / -1;
+          }
+
+          .bsp-inbox-detail-label {
+            display: block;
+            margin-bottom: 5px;
+            color: #98a2b3;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: .05em;
+            text-transform: uppercase;
+          }
+
+          .bsp-inbox-detail-value {
+            color: #344054;
+            font-size: 13px;
+            line-height: 1.5;
+            font-weight: 650;
+            overflow-wrap: anywhere;
+          }
+
+          .bsp-inbox-description {
+            white-space: pre-wrap;
+            font-weight: 500;
+          }
+
+          .bsp-inbox-modal-footer {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 9px;
+            padding: 15px 22px;
+            border-top: 1px solid #e7ebf0;
+            background: #fafbfc;
+          }
+
+          @media (max-width: 900px) {
+            .bsp-inbox-header {
+              align-items: flex-start;
+              flex-direction: column;
+            }
+
+            .bsp-inbox-header-actions {
+              width: 100%;
+            }
+
+            .bsp-inbox-header-actions .bsp-inbox-button {
+              flex: 1;
+            }
+
+            .bsp-inbox-summary {
+              grid-template-columns: 1fr;
+            }
+          }
+
+          @media (max-width: 700px) {
+            .bsp-inbox-toolbar {
+              align-items: flex-start;
+              flex-direction: column;
+            }
+
+            .bsp-inbox-item {
+              grid-template-columns: 4px minmax(0, 1fr);
+            }
+
+            .bsp-inbox-item-actions {
+              grid-column: 2;
+              justify-content: flex-start;
+              padding: 0 16px 15px;
+              border-top: 0;
+              border-left: 0;
+              background: transparent;
+            }
+
+            .bsp-inbox-modal-grid {
+              grid-template-columns: 1fr;
+            }
+
+            .bsp-inbox-detail-field.full {
+              grid-column: auto;
+            }
+          }
+
+          @media (max-width: 520px) {
+            .bsp-inbox-page {
+              padding: 0;
+            }
+
+            .bsp-inbox-header-actions {
+              flex-direction: column;
+            }
+
+            .bsp-inbox-header-actions .bsp-inbox-button {
+              width: 100%;
+              flex: none;
+            }
+
+            .bsp-inbox-item-top {
+              align-items: flex-start;
+              flex-direction: column;
+              gap: 7px;
+            }
+
+            .bsp-inbox-time {
+              white-space: normal;
+            }
+
+            .bsp-inbox-modal-backdrop {
+              padding: 10px;
+            }
+
+            .bsp-inbox-modal {
+              max-height: calc(100vh - 20px);
+            }
+
+            .bsp-inbox-modal-header,
+            .bsp-inbox-modal-body,
+            .bsp-inbox-modal-footer {
+              padding-left: 16px;
+              padding-right: 16px;
+            }
+          }
+
+          @media (prefers-reduced-motion: reduce) {
+            .bsp-inbox-item,
+            .bsp-inbox-button,
+            .bsp-inbox-view-button {
+              transition: none;
+            }
+
+            .bsp-inbox-spinner {
+              animation: none;
+            }
+          }
+        `}
+      </style>
+
+      <section className="bsp-inbox-page">
+        {/* ======================================================
+            HEADER
+        ====================================================== */}
+
+        <header className="bsp-inbox-header">
           <div>
-            <h2>
-              🔔 Aktivitas Tiket
-            </h2>
+            <span className="bsp-inbox-eyebrow">
+              TICKETING
+            </span>
 
-            <p>
-              {messages.length} aktivitas terbaru
+            <h1 className="bsp-inbox-title">
+              Inbox
+            </h1>
+
+            <p className="bsp-inbox-subtitle">
+              Pusat notifikasi untuk aktivitas tiket
+              yang membutuhkan perhatian. Inbox
+              menampilkan notifikasi ringkas, bukan
+              riwayat audit lengkap.
             </p>
           </div>
 
-          <div
-            style={{
-              display: "flex",
-              gap: "10px",
-            }}
-          >
+          <div className="bsp-inbox-header-actions">
+            <button
+              type="button"
+              className="bsp-inbox-button"
+              onClick={() =>
+                loadInbox({
+                  silent: true,
+                })
+              }
+              disabled={
+                loading ||
+                refreshing
+              }
+            >
+              <RefreshIcon />
+
+              {refreshing
+                ? "Memuat..."
+                : "Muat Ulang"}
+            </button>
 
             <button
               type="button"
-              className="secondary-button"
-              onClick={fetchMessages}
-              disabled={loading}
+              className="bsp-inbox-button primary"
+              onClick={
+                markAllAsRead
+              }
+              disabled={
+                unreadCount === 0
+              }
             >
-              {loading
-                ? "⏳ Memuat..."
-                : "↻ Refresh"}
+              <CheckIcon />
+
+              Tandai Semua Dibaca
             </button>
+          </div>
+        </header>
 
-            {unread > 0 && (
-              <button
-                type="button"
-                className="primary-button"
-                onClick={markAllRead}
-              >
-                ✓ Tandai Semua Dibaca
-              </button>
-            )}
+        {/* ======================================================
+            SUMMARY
+        ====================================================== */}
 
+        <div className="bsp-inbox-summary">
+          <div className="bsp-inbox-summary-card">
+            <span className="bsp-inbox-summary-label">
+              Notifikasi
+            </span>
+
+            <strong className="bsp-inbox-summary-value">
+              {loading
+                ? "—"
+                : notifications.length}
+            </strong>
           </div>
 
+          <div className="bsp-inbox-summary-card">
+            <span className="bsp-inbox-summary-label">
+              Belum Dibaca
+            </span>
+
+            <strong className="bsp-inbox-summary-value">
+              {loading
+                ? "—"
+                : unreadCount}
+            </strong>
+          </div>
+
+          <div className="bsp-inbox-summary-card">
+            <span className="bsp-inbox-summary-label">
+              Tampilan Saat Ini
+            </span>
+
+            <strong
+              className="bsp-inbox-summary-value"
+              style={{
+                fontSize: "18px",
+                lineHeight: 1.2,
+                paddingTop: "3px",
+              }}
+            >
+              {showUnreadOnly
+                ? "Belum Dibaca"
+                : "Semua Notifikasi"}
+            </strong>
+          </div>
         </div>
 
-        {/* ====================================================
-            TABLE
-        ==================================================== */}
+        {/* ======================================================
+            TOOLBAR
+        ====================================================== */}
 
-        <div className="table-wrapper">
+        <div className="bsp-inbox-toolbar">
+          <div className="bsp-inbox-toolbar-left">
+            <label className="bsp-inbox-filter">
+              <input
+                type="checkbox"
+                checked={
+                  showUnreadOnly
+                }
+                onChange={(event) =>
+                  setShowUnreadOnly(
+                    event.target
+                      .checked
+                  )
+                }
+              />
 
-          <table>
+              Tampilkan hanya yang belum dibaca
+            </label>
+          </div>
 
-            <thead>
+          <span className="bsp-inbox-toolbar-count">
+            {displayedNotifications.length} notifikasi ditampilkan
+          </span>
+        </div>
 
-              <tr>
-                <th>No</th>
-                <th>Aktivitas</th>
-                <th>Tiket</th>
-                <th>Pesan</th>
-                <th>Status</th>
-                <th>Waktu</th>
-                <th>Aksi</th>
-              </tr>
+        {/* ======================================================
+            ERROR
+        ====================================================== */}
 
-            </thead>
+        {error && (
+          <div className="bsp-inbox-error">
+            <span>{error}</span>
 
-            <tbody>
+            <button
+              type="button"
+              className="bsp-inbox-button"
+              onClick={() =>
+                loadInbox()
+              }
+            >
+              Coba Lagi
+            </button>
+          </div>
+        )}
 
-              {loading ? (
+        {/* ======================================================
+            LOADING
+        ====================================================== */}
 
-                <tr>
+        {loading ? (
+          <div className="bsp-inbox-loading">
+            <span className="bsp-inbox-spinner"></span>
 
-                  <td
-                    colSpan="7"
-                    style={{
-                      textAlign:
-                        "center",
-                      padding:
-                        "30px",
-                    }}
+            Memuat notifikasi tiket...
+          </div>
+        ) : displayedNotifications.length ===
+          0 ? (
+          /* ====================================================
+             EMPTY
+          ==================================================== */
+
+          <div className="bsp-inbox-empty">
+            <div className="bsp-inbox-empty-icon">
+              <BellIcon
+                size={22}
+              />
+            </div>
+
+            <h3>
+              {showUnreadOnly
+                ? "Tidak ada notifikasi belum dibaca"
+                : "Tidak ada notifikasi"}
+            </h3>
+
+            <p>
+              {showUnreadOnly
+                ? "Semua notifikasi yang tersedia sudah dibaca."
+                : "Belum terdapat aktivitas tiket yang membutuhkan perhatian pada Inbox."}
+            </p>
+          </div>
+        ) : (
+          /* ====================================================
+             LIST
+          ==================================================== */
+
+          <div className="bsp-inbox-list">
+            {displayedNotifications.map(
+              (notification) => {
+                const ticket =
+                  notification.tickets ||
+                  {};
+
+                const isUnread =
+                  !readIds.includes(
+                    notification.id
+                  );
+
+                const status =
+                  notification.new_status ||
+                  ticket.status ||
+                  "-";
+
+                return (
+                  <article
+                    key={
+                      notification.id
+                    }
+                    className={`bsp-inbox-item ${
+                      isUnread
+                        ? "unread"
+                        : ""
+                    }`}
                   >
-                    ⏳ Memuat aktivitas tiket...
-                  </td>
+                    <div className="bsp-inbox-item-accent"></div>
 
-                </tr>
-
-              ) : messages.length === 0 ? (
-
-                <tr>
-
-                  <td
-                    colSpan="7"
-                    style={{
-                      textAlign:
-                        "center",
-                      padding:
-                        "30px",
-                    }}
-                  >
-                    Tidak ada aktivitas tiket.
-                  </td>
-
-                </tr>
-
-              ) : (
-
-                messages.map(
-                  (message, index) => {
-
-                    const isRead =
-                      readIds.includes(
-                        message.id
-                      );
-
-                    const ticket =
-                      message.tickets;
-
-                    return (
-                      <tr
-                        key={
-                          message.id
-                        }
-                        className={
-                          !isRead
-                            ? "unread-row"
-                            : ""
-                        }
-                      >
-
-                        {/* NO */}
-
-                        <td>
-                          {index + 1}
-                        </td>
-
-                        {/* AKTIVITAS */}
-
-                        <td>
-
-                          <strong>
-                            {getActionIcon(
-                              message.action
-                            )}{" "}
-                            {getActionTitle(
-                              message.action
-                            )}
-                          </strong>
-
-                        </td>
-
-                        {/* TIKET */}
-
-                        <td>
-
-                          <strong
-                            className="code-text"
-                          >
-                            {ticket?.code ||
-                              "-"}
-                          </strong>
-
-                          {ticket?.title && (
-                            <div
-                              style={{
-                                marginTop:
-                                  "4px",
-                                fontSize:
-                                  "10px",
-                                color:
-                                  "var(--muted)",
-                              }}
-                            >
-                              {
-                                ticket.title
-                              }
-                            </div>
-                          )}
-
-                        </td>
-
-                        {/* PESAN */}
-
-                        <td>
-                          {getMessage(
-                            message
-                          )}
-                        </td>
-
-                        {/* STATUS */}
-
-                        <td>
-
+                    <div className="bsp-inbox-item-main">
+                      <div className="bsp-inbox-item-top">
+                        <div className="bsp-inbox-item-meta">
                           <span
-                            className={`ticket-status status-${(
-                              message.new_status ||
-                              ticket?.status ||
-                              ""
-                            )
-                              .toLowerCase()
-                              .replace(
-                                /\s+/g,
-                                "-"
-                              )}`}
+                            className={`bsp-inbox-action ${getActionClass(
+                              notification.action
+                            )}`}
                           >
-                            {message.new_status ||
-                              ticket?.status ||
-                              "-"}
+                            {getActionLabel(
+                              notification.action
+                            )}
                           </span>
 
-                        </td>
+                          <span className="bsp-inbox-code">
+                            {ticket.code ||
+                              "Tiket"}
+                          </span>
 
-                        {/* WAKTU */}
-
-                        <td>
-                          {formatDateTime(
-                            message.created_at
-                          )}
-                        </td>
-
-                        {/* AKSI */}
-
-                        <td>
-
-                          {!isRead ? (
-
-                            <button
-                              type="button"
-                              className="detail-button"
-                              onClick={() =>
-                                markRead(
-                                  message.id
-                                )
-                              }
-                              title="Tandai sudah dibaca"
-                            >
-                              ✓ Baca
-                            </button>
-
-                          ) : (
-
+                          {isUnread && (
                             <span
-                              className="status-pill success"
+                              style={{
+                                display:
+                                  "inline-flex",
+                                alignItems:
+                                  "center",
+                                minHeight:
+                                  "22px",
+                                padding:
+                                  "0 7px",
+                                borderRadius:
+                                  "4px",
+                                background:
+                                  "#e8f2fa",
+                                color:
+                                  "#1769aa",
+                                fontSize:
+                                  "10px",
+                                fontWeight:
+                                  800,
+                              }}
                             >
-                              ✓ Dibaca
+                              BELUM DIBACA
                             </span>
-
                           )}
+                        </div>
 
-                        </td>
+                        <time className="bsp-inbox-time">
+                          {formatDateTime(
+                            notification.created_at
+                          )}
+                        </time>
+                      </div>
 
-                      </tr>
-                    );
-                  }
-                )
+                      <h2 className="bsp-inbox-item-title">
+                        {ticket.title ||
+                          "Tanpa judul tiket"}
+                      </h2>
 
-              )}
+                      <p className="bsp-inbox-message">
+                        {getNotificationMessage(
+                          notification
+                        )}
+                      </p>
 
-            </tbody>
+                      <div className="bsp-inbox-item-info">
+                        <span
+                          className={`bsp-inbox-status status-${getStatusClass(
+                            status
+                          )}`}
+                        >
+                          {status}
+                        </span>
 
-          </table>
+                        {ticket.priority && (
+                          <span className="bsp-inbox-priority">
+                            Prioritas:{" "}
+                            {ticket.priority}
+                          </span>
+                        )}
 
-        </div>
+                        {ticket.department && (
+                          <span className="bsp-inbox-priority">
+                            Department:{" "}
+                            {ticket.department}
+                          </span>
+                        )}
+                      </div>
+                    </div>
 
+                    <div className="bsp-inbox-item-actions">
+                      {/* =================================================
+                          INI TOMBOL YANG SEBELUMNYA TIDAK BEREAKSI
+                          SEKARANG MEMBUKA DETAIL TIKET.
+                      ================================================= */}
+
+                      <button
+                        type="button"
+                        className="bsp-inbox-view-button"
+                        onClick={() =>
+                          openTicketDetail(
+                            notification
+                          )
+                        }
+                      >
+                        <EyeIcon />
+
+                        Lihat Tiket
+
+                        <ArrowRightIcon
+                          size={15}
+                        />
+                      </button>
+
+                      <button
+                        type="button"
+                        className="bsp-inbox-read-button"
+                        title={
+                          isUnread
+                            ? "Tandai sudah dibaca"
+                            : "Tandai belum dibaca"
+                        }
+                        onClick={() =>
+                          isUnread
+                            ? markAsRead(
+                                notification.id
+                              )
+                            : markAsUnread(
+                                notification.id
+                              )
+                        }
+                      >
+                        <CheckIcon />
+                      </button>
+                    </div>
+                  </article>
+                );
+              }
+            )}
+          </div>
+        )}
       </section>
 
-    </div>
+      {/* ============================================================
+          MODAL DETAIL TIKET
+      ============================================================ */}
+
+      {selectedNotification && (
+        <div
+          className="bsp-inbox-modal-backdrop"
+          onMouseDown={(
+            event
+          ) => {
+            if (
+              event.target ===
+              event.currentTarget
+            ) {
+              closeTicketDetail();
+            }
+          }}
+        >
+          <div
+            className="bsp-inbox-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="inbox-ticket-detail-title"
+          >
+            {(() => {
+              const ticket =
+                selectedNotification.tickets ||
+                {};
+
+              const status =
+                ticket.status ||
+                selectedNotification.new_status ||
+                "-";
+
+              return (
+                <>
+                  <div className="bsp-inbox-modal-header">
+                    <div>
+                      <span className="bsp-inbox-modal-eyebrow">
+                        DETAIL TIKET
+                      </span>
+
+                      <h2
+                        id="inbox-ticket-detail-title"
+                        className="bsp-inbox-modal-title"
+                      >
+                        {ticket.title ||
+                          "Tanpa judul tiket"}
+                      </h2>
+
+                      <span className="bsp-inbox-modal-code">
+                        {ticket.code ||
+                          "Kode tiket tidak tersedia"}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="bsp-inbox-modal-close"
+                      onClick={
+                        closeTicketDetail
+                      }
+                      aria-label="Tutup detail tiket"
+                    >
+                      <CloseIcon />
+                    </button>
+                  </div>
+
+                  <div className="bsp-inbox-modal-body">
+                    <div className="bsp-inbox-modal-status-row">
+                      <span
+                        className={`bsp-inbox-status status-${getStatusClass(
+                          status
+                        )}`}
+                      >
+                        {status}
+                      </span>
+
+                      {ticket.priority && (
+                        <span className="bsp-inbox-status">
+                          Prioritas:{" "}
+                          {ticket.priority}
+                        </span>
+                      )}
+
+                      <span
+                        className={`bsp-inbox-action ${getActionClass(
+                          selectedNotification.action
+                        )}`}
+                      >
+                        {getActionLabel(
+                          selectedNotification.action
+                        )}
+                      </span>
+                    </div>
+
+                    <div className="bsp-inbox-modal-grid">
+                      <div className="bsp-inbox-detail-field">
+                        <span className="bsp-inbox-detail-label">
+                          Pelapor
+                        </span>
+
+                        <div className="bsp-inbox-detail-value">
+                          {ticket.reporter ||
+                            "-"}
+                        </div>
+                      </div>
+
+                      <div className="bsp-inbox-detail-field">
+                        <span className="bsp-inbox-detail-label">
+                          Department
+                        </span>
+
+                        <div className="bsp-inbox-detail-value">
+                          {ticket.department ||
+                            "-"}
+                        </div>
+                      </div>
+
+                      <div className="bsp-inbox-detail-field">
+                        <span className="bsp-inbox-detail-label">
+                          Area
+                        </span>
+
+                        <div className="bsp-inbox-detail-value">
+                          {ticket.area ||
+                            "-"}
+                        </div>
+                      </div>
+
+                      <div className="bsp-inbox-detail-field">
+                        <span className="bsp-inbox-detail-label">
+                          Teknisi
+                        </span>
+
+                        <div className="bsp-inbox-detail-value">
+                          {ticket.technician_id
+                            ? "Teknisi ditugaskan"
+                            : "Belum ditugaskan"}
+                        </div>
+                      </div>
+
+                      <div className="bsp-inbox-detail-field">
+                        <span className="bsp-inbox-detail-label">
+                          Dibuat
+                        </span>
+
+                        <div className="bsp-inbox-detail-value">
+                          {formatDateTime(
+                            ticket.created_at
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="bsp-inbox-detail-field">
+                        <span className="bsp-inbox-detail-label">
+                          Diperbarui
+                        </span>
+
+                        <div className="bsp-inbox-detail-value">
+                          {formatDateTime(
+                            ticket.updated_at
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="bsp-inbox-detail-field full">
+                        <span className="bsp-inbox-detail-label">
+                          Deskripsi / Keluhan
+                        </span>
+
+                        <div className="bsp-inbox-detail-value bsp-inbox-description">
+                          {ticket.description ||
+                            "Tidak ada deskripsi."}
+                        </div>
+                      </div>
+
+                      <div className="bsp-inbox-detail-field full">
+                        <span className="bsp-inbox-detail-label">
+                          Aktivitas Terakhir
+                        </span>
+
+                        <div className="bsp-inbox-detail-value">
+                          {getNotificationMessage(
+                            selectedNotification
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="bsp-inbox-detail-field">
+                        <span className="bsp-inbox-detail-label">
+                          Status Sebelumnya
+                        </span>
+
+                        <div className="bsp-inbox-detail-value">
+                          {selectedNotification.old_status ||
+                            "-"}
+                        </div>
+                      </div>
+
+                      <div className="bsp-inbox-detail-field">
+                        <span className="bsp-inbox-detail-label">
+                          Status Baru
+                        </span>
+
+                        <div className="bsp-inbox-detail-value">
+                          {selectedNotification.new_status ||
+                            status ||
+                            "-"}
+                        </div>
+                      </div>
+
+                      <div className="bsp-inbox-detail-field full">
+                        <span className="bsp-inbox-detail-label">
+                          Waktu Aktivitas
+                        </span>
+
+                        <div className="bsp-inbox-detail-value">
+                          {formatDateTime(
+                            selectedNotification.created_at
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bsp-inbox-modal-footer">
+                    <button
+                      type="button"
+                      className="bsp-inbox-button"
+                      onClick={
+                        closeTicketDetail
+                      }
+                    >
+                      Tutup
+                    </button>
+
+                    <button
+                      type="button"
+                      className="bsp-inbox-button primary"
+                      onClick={
+                        openAllTickets
+                      }
+                    >
+                      Buka Semua Tiket
+                      <ArrowRightIcon />
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
