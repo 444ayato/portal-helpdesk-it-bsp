@@ -1,4 +1,5 @@
 {
+<<<<<<< HEAD
   "$schema": "https://www.schemastore.org/package.json",
   "private": true,
   "type": "module",
@@ -26,3 +27,27 @@
     "@laravel/multiplex": "^0.4.1"
   }
 }
+=======
+  "name": "tiket-app",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.112.3",
+    "@vitejs/plugin-react": "latest",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.8",
+    "react": "latest",
+    "react-dom": "latest",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "vite": "latest"
+  }
+}
+>>>>>>> 0f8bc38e690d9089a8d3886ee2431c90d3c986ac
