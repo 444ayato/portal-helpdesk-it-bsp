@@ -15,24 +15,28 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::table('tickets', function (Blueprint $table) {
-            $table->uuid('category_id')
-                ->nullable()
-                ->after('area');
+        if (Schema::hasTable('tickets') && !Schema::hasColumn('tickets', 'category_id')) {
+            Schema::table('tickets', function (Blueprint $table) {
+                $table->string('category_id', 36)
+                    ->nullable()
+                    ->after('area');
 
-            $table->foreign('category_id')
-                ->references('id')
-                ->on('problem_categories')
-                ->nullOnDelete();
-        });
+                $table->foreign('category_id')
+                    ->references('id')
+                    ->on('problem_categories')
+                    ->nullOnDelete();
+            });
+        }
     }
 
     public function down(): void
     {
-        Schema::table('tickets', function (Blueprint $table) {
-            $table->dropForeign(['category_id']);
-            $table->dropColumn('category_id');
-        });
+        if (Schema::hasTable('tickets') && Schema::hasColumn('tickets', 'category_id')) {
+            Schema::table('tickets', function (Blueprint $table) {
+                $table->dropForeign(['category_id']);
+                $table->dropColumn('category_id');
+            });
+        }
 
         Schema::dropIfExists('problem_categories');
     }

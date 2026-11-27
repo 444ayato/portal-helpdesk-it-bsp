@@ -1,6 +1,10 @@
 @import 'tailwindcss';
 
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@import './bsp-index.css';
+@import './bsp-app.css';
+
+@source '../views/**/*.blade.php';
+@source '../js/**/*.jsx';
 @source '../../storage/framework/views/*.php';
 
 @theme {

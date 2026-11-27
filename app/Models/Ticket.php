@@ -27,6 +27,7 @@ class Ticket extends Model
         'priority',
         'status',
         'description',
+        'attachment_path',
         'created_by',
         'closed_at',
     ];
