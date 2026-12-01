@@ -30,6 +30,11 @@ Proyek ini adalah **Sistem Informasi Helpdesk & Ticketing Internal PT Bumi Siak 
 ### D. Larangan Residu Kode Lama
 - **JANGAN** gunakan atau impor `@supabase/supabase-js`, `supabaseClient.js`, maupun `dummyData.js` pada fitur baru. Seluruh sumber data harus berasal dari database MySQL melalui Eloquent Laravel.
 
+### E. Standar UI Design System & Reusable Components
+- **Wajib Patuh `docs/UI_DESIGN.md`:** Seluruh antarmuka harus mengikuti pedoman UI Clean Operational Enterprise: bebas "AI slop" (tanpa kotak inisial teks pengganti ikon, tanpa label kicker kapital berulang, tanpa kartu pastel raksasa, tanpa nested scrollbar).
+- **Gunakan Komponen Reusable:** Setiap halaman wajib memanfaatkan komponen dasar dari `resources/js/Components/ui/` (`PageHeader`, `Card`, `Button`, `StatusBadge`, `DataTable`, `FormField`, `EmptyState`, `ConfirmDialog`).
+- **Ikonografi & Tipografi:** Seluruh ikon wajib menggunakan `lucide-react` (strokeWidth 1.75). Tipografi menggunakan font `Inter`, monospace `JetBrains Mono` untuk nomor tiket & NIP, serta utilitas `tabular-nums` untuk angka sejajar.
+
 ---
 
 ## 3. Struktur Direktori Standar

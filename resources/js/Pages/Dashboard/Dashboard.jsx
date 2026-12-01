@@ -1,9 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { router } from "@inertiajs/react";
-
+import StatusBadge from "@/Components/ui/StatusBadge";
 import { apiGet } from "@/Services/api";
-
-const bspHero = "/images/pt bsp.jpeg";
 
 import "./Dashboard.css";
 
@@ -239,7 +237,7 @@ function getTicketAge(createdAt) {
 
     ) /
 
-      (1000 * 60 * 60 * 24)
+    (1000 * 60 * 60 * 24)
 
   );
 
@@ -430,17 +428,449 @@ function getTechnicianPosition(technician) {
     technician?.position ||
 
     technician?.jabatan ||
-
     technician?.employee?.position ||
-
     technician?.employee?.jabatan ||
-
     technician?.employees?.jabatan ||
-
     "Teknisi IT"
-
   );
+}
 
+function getTicketAgeInDays(createdAt) {
+  if (!createdAt) return 0;
+  const created = new Date(createdAt);
+  if (Number.isNaN(created.getTime())) return 0;
+  return Math.floor(Math.max(0, Date.now() - created.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+function SlaDonutChart({ counts, loading }) {
+  const items = [
+    { label: "Aman", value: counts.Aman || 0, color: "#10b981", bg: "#ecfdf5" },
+    { label: "Hampir Terlambat", value: counts["Hampir Terlambat"] || 0, color: "#f59e0b", bg: "#fffbeb" },
+    { label: "Terlambat", value: counts.Terlambat || 0, color: "#ef4444", bg: "#fef2f2" },
+    { label: "Tepat Waktu", value: counts["Tepat Waktu"] || 0, color: "#0284c7", bg: "#f0f9ff" },
+    { label: "Selesai Terlambat", value: counts["Selesai Terlambat"] || 0, color: "#be123c", bg: "#fff1f2" },
+  ];
+
+  const total = items.reduce((sum, item) => sum + item.value, 0);
+  const radius = 64;
+  const strokeWidth = 18;
+  const circumference = 2 * Math.PI * radius;
+  let accumulated = 0;
+
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-around", gap: "24px", padding: "16px 8px" }}>
+      <div style={{ position: "relative", width: "170px", height: "170px", flexShrink: 0 }}>
+        <svg viewBox="0 0 170 170" width="170" height="170" style={{ transform: "rotate(-90deg)" }}>
+          <circle
+            cx="85"
+            cy="85"
+            r={radius}
+            fill="none"
+            stroke="#f1f5f9"
+            strokeWidth={strokeWidth}
+          />
+          {!loading && total > 0 && items.map((item) => {
+            if (item.value === 0) return null;
+            const sliceLength = (item.value / total) * circumference;
+            const strokeDasharray = `${sliceLength} ${circumference}`;
+            const strokeDashoffset = -accumulated;
+            accumulated += sliceLength;
+            return (
+              <circle
+                key={item.label}
+                cx="85"
+                cy="85"
+                r={radius}
+                fill="none"
+                stroke={item.color}
+                strokeWidth={strokeWidth}
+                strokeDasharray={strokeDasharray}
+                strokeDashoffset={strokeDashoffset}
+                strokeLinecap="round"
+                style={{ transition: "stroke-dasharray 0.4s ease" }}
+              />
+            );
+          })}
+        </svg>
+        <div style={{
+          position: "absolute",
+          inset: 0,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          pointerEvents: "none",
+        }}>
+          <strong style={{ fontSize: "24px", fontWeight: 700, color: "#0f172a", lineHeight: 1 }} className="tabular-nums">
+            {loading ? "â€”" : total}
+          </strong>
+          <span style={{ fontSize: "11px", color: "#64748b", marginTop: "4px" }}>Total SLA</span>
+        </div>
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: "8px", minWidth: "220px", flex: "1 1 240px" }}>
+        {items.map((item) => {
+          const pct = total > 0 ? Math.round((item.value / total) * 100) : 0;
+          return (
+            <div
+              key={item.label}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "8px 12px",
+                borderRadius: "6px",
+                background: item.value > 0 ? item.bg : "#f8fafc",
+                border: `1px solid ${item.color}25`,
+                fontSize: "12px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: item.color }} />
+                <span style={{ fontWeight: 500, color: "#1e293b" }}>{item.label}</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <strong style={{ color: item.color, fontWeight: 700 }} className="tabular-nums">
+                  {loading ? "â€”" : item.value}
+                </strong>
+                <span style={{ fontSize: "11px", color: "#64748b", width: "36px", textAlign: "right" }} className="tabular-nums">
+                  ({pct}%)
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function TechnicianLoadChart({ technicians, loading, getTechnicianDisplayName }) {
+  if (loading) {
+    return <div style={{ padding: "24px", textAlign: "center", color: "#64748b", fontSize: "12px" }}>Memuat beban teknisi...</div>;
+  }
+  if (!technicians || technicians.length === 0) {
+    return <div style={{ padding: "24px", textAlign: "center", color: "#64748b", fontSize: "12px" }}>Belum ada data teknisi aktif.</div>;
+  }
+
+  // Diurutkan secara menurun (descending) dari jumlah tiket aktif terbanyak di posisi paling atas
+  const sorted = [...technicians].sort((a, b) => b.activeCount - a.activeCount);
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "10px", padding: "12px 0" }}>
+      {sorted.map((tech) => {
+        const name = getTechnicianDisplayName ? getTechnicianDisplayName(tech) : (tech.employees?.name || "Teknisi");
+        const max = Number(tech.maxTickets) || 5;
+        const count = tech.activeCount || 0;
+        const ratio = count / max;
+        const barPct = Math.min(Math.round(ratio * 100), 100);
+
+        let barColor = "#10b981";
+        let badgeBg = "#ecfdf5";
+        let badgeText = "#065f46";
+        let statusLabel = "Normal";
+
+        if (count >= max) {
+          barColor = "#ef4444";
+          badgeBg = "#fef2f2";
+          badgeText = "#991b1b";
+          statusLabel = "Penuh";
+        } else if (ratio >= 0.7) {
+          barColor = "#f59e0b";
+          badgeBg = "#fffbeb";
+          badgeText = "#92400e";
+          statusLabel = "Tinggi";
+        }
+
+        return (
+          <div
+            key={tech.id}
+            style={{
+              padding: "10px 14px",
+              background: "#ffffff",
+              border: "1px solid #e2e8f0",
+              borderRadius: "8px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "6px",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <span
+                  style={{
+                    width: "24px",
+                    height: "24px",
+                    borderRadius: "50%",
+                    background: "#f1f5f9",
+                    color: "#334155",
+                    fontSize: "11px",
+                    fontWeight: 700,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {name.charAt(0).toUpperCase()}
+                </span>
+                <span style={{ fontSize: "13px", fontWeight: 600, color: "#0f172a" }}>{name}</span>
+                <span style={{ fontSize: "11px", color: "#64748b" }}>({tech.specialty || "Umum"})</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <span
+                  style={{
+                    fontSize: "10px",
+                    fontWeight: 600,
+                    padding: "2px 6px",
+                    borderRadius: "4px",
+                    background: badgeBg,
+                    color: badgeText,
+                  }}
+                >
+                  {statusLabel}
+                </span>
+                <strong style={{ fontSize: "12px", color: "#0f172a" }} className="tabular-nums">
+                  {count} / {max} Tiket
+                </strong>
+              </div>
+            </div>
+
+            {/* Horizontal Bar Chart */}
+            <div
+              style={{
+                width: "100%",
+                height: "8px",
+                background: "#f1f5f9",
+                borderRadius: "999px",
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  width: `${barPct}%`,
+                  height: "100%",
+                  background: barColor,
+                  borderRadius: "999px",
+                  transition: "width 0.4s ease",
+                }}
+              />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function PriorityHalfDonutChart({ priorityCounts, totalTickets }) {
+  const items = [
+    { key: "Critical", label: "Critical", count: priorityCounts.Critical || 0, color: "#ef4444", bg: "#fef2f2" },
+    { key: "High", label: "High", count: priorityCounts.High || 0, color: "#f59e0b", bg: "#fffbeb" },
+    { key: "Medium", label: "Medium", count: priorityCounts.Medium || 0, color: "#0ea5e9", bg: "#f0f9ff" },
+    { key: "Low", label: "Low", count: priorityCounts.Low || 0, color: "#64748b", bg: "#f8fafc" },
+  ];
+
+  const total = totalTickets || items.reduce((sum, item) => sum + item.count, 0);
+  const radius = 70;
+  const strokeWidth = 20;
+  const halfCircumference = Math.PI * radius;
+  const fullCircumference = 2 * Math.PI * radius;
+  let accumulated = 0;
+
+  return (
+    <div style={{ maxWidth: "380px", margin: "0 auto", padding: "10px 0", display: "flex", flexDirection: "column", alignItems: "center", gap: "14px" }}>
+      <div style={{ position: "relative", width: "190px", height: "110px", overflow: "hidden" }}>
+        <svg viewBox="0 0 190 110" width="190" height="110">
+          <circle
+            cx="95"
+            cy="95"
+            r={radius}
+            fill="none"
+            stroke="#f1f5f9"
+            strokeWidth={strokeWidth}
+            strokeDasharray={`${halfCircumference} ${fullCircumference}`}
+            strokeDashoffset={0}
+            style={{ transform: "rotate(180deg)", transformOrigin: "95px 95px" }}
+          />
+          {total > 0 && items.map((item) => {
+            if (item.count === 0) return null;
+            const sliceLength = (item.count / total) * halfCircumference;
+            const offset = -accumulated;
+            accumulated += sliceLength;
+            return (
+              <circle
+                key={item.key}
+                cx="95"
+                cy="95"
+                r={radius}
+                fill="none"
+                stroke={item.color}
+                strokeWidth={strokeWidth}
+                strokeDasharray={`${sliceLength} ${fullCircumference}`}
+                strokeDashoffset={offset}
+                style={{
+                  transform: "rotate(180deg)",
+                  transformOrigin: "95px 95px",
+                  transition: "stroke-dasharray 0.4s ease",
+                }}
+              />
+            );
+          })}
+        </svg>
+
+        <div style={{
+          position: "absolute",
+          bottom: "4px",
+          left: 0,
+          right: 0,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          pointerEvents: "none",
+        }}>
+          <strong style={{ fontSize: "22px", fontWeight: 700, color: "#0f172a", lineHeight: 1 }} className="tabular-nums">
+            {total}
+          </strong>
+          <span style={{ fontSize: "10px", color: "#64748b", marginTop: "2px" }}>Total Tiket</span>
+        </div>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", width: "100%" }}>
+        {items.map((item) => {
+          const pct = total > 0 ? Math.round((item.count / total) * 100) : 0;
+          return (
+            <div
+              key={item.key}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "6px 10px",
+                borderRadius: "6px",
+                background: item.bg,
+                border: `1px solid ${item.color}25`,
+                fontSize: "11px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: item.color }} />
+                <span style={{ fontWeight: 600, color: "#1e293b" }}>{item.label}</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                <strong style={{ color: item.color }} className="tabular-nums">{item.count}</strong>
+                <span style={{ color: "#64748b", fontSize: "10px" }} className="tabular-nums">({pct}%)</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ActiveTicketsCards({ tickets, getTechnicianName, onSelectTicket }) {
+  if (!tickets || tickets.length === 0) {
+    return (
+      <div style={{ padding: "30px", textAlign: "center", color: "#64748b", fontSize: "13px" }}>
+        Tidak ada tiket aktif yang membutuhkan penanganan saat ini.
+      </div>
+    );
+  }
+
+  return (
+    <div style={{
+      display: "grid",
+      gridTemplateColumns: "repeat(auto-fill, minmax(310px, 1fr))",
+      gap: "12px",
+      padding: "8px 0",
+    }}>
+      {tickets.map((ticket) => {
+        const ageDays = getTicketAgeInDays(ticket.created_at);
+        let borderAccent = "#e2e8f0";
+        let cardBg = "#ffffff";
+        let ageLabel = "Baru (< 24 jam)";
+        let ageBadgeColor = "#0284c7";
+        let ageBadgeBg = "#f0f9ff";
+
+        if (ageDays >= 3) {
+          borderAccent = "#fca5a5";
+          cardBg = "#fff5f5";
+          ageLabel = `${ageDays} hari (Overdue)`;
+          ageBadgeColor = "#b91c1c";
+          ageBadgeBg = "#fee2e2";
+        } else if (ageDays >= 1) {
+          borderAccent = "#fcd34d";
+          cardBg = "#fffdf5";
+          ageLabel = `${ageDays} hari aktif`;
+          ageBadgeColor = "#b45309";
+          ageBadgeBg = "#fef3c7";
+        }
+
+        const techName = getTechnicianName(ticket.technician_id, ticket.status);
+
+        return (
+          <div
+            key={ticket.id}
+            onClick={() => onSelectTicket(ticket)}
+            style={{
+              padding: "14px",
+              background: cardBg,
+              border: `1px solid ${borderAccent}`,
+              borderRadius: "8px",
+              cursor: "pointer",
+              display: "flex",
+              flexDirection: "column",
+              gap: "8px",
+            }}
+            title="Klik untuk melihat detail tiket"
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" }}>
+              <span style={{ fontFamily: "monospace", fontSize: "12px", fontWeight: 700, color: "#0f172a" }}>
+                {ticket.code || "-"}
+              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                <StatusBadge type="status" value={ticket.status} />
+                <StatusBadge type="priority" value={ticket.priority} />
+              </div>
+            </div>
+
+            <h4 style={{ margin: "2px 0 0", fontSize: "14px", fontWeight: 600, color: "#0f172a", lineHeight: 1.3 }}>
+              {ticket.title || "(Tanpa Judul)"}
+            </h4>
+
+            {/* Info Pemohon dengan pemisah vertikal | */}
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", fontSize: "11px", color: "#475569" }}>
+              <span style={{ fontWeight: 600, color: "#1e293b" }}>{ticket.reporter || "Anonim"}</span>
+              <span style={{ color: "#cbd5e1" }}>|</span>
+              <span>{ticket.department || "-"}</span>
+              <span style={{ color: "#cbd5e1" }}>|</span>
+              <span>{ticket.area || "-"}</span>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", marginTop: "auto", paddingTop: "8px", borderTop: "1px solid rgba(0,0,0,0.06)", fontSize: "11px" }}>
+              <span style={{ color: "#64748b" }}>
+                Teknisi: <strong style={{ color: "#1e293b" }}>{techName}</strong>
+              </span>
+              <span
+                style={{
+                  fontSize: "10px",
+                  fontWeight: 600,
+                  padding: "2px 6px",
+                  borderRadius: "4px",
+                  background: ageBadgeBg,
+                  color: ageBadgeColor,
+                }}
+                className="tabular-nums"
+              >
+                {ageLabel}
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 
@@ -566,7 +996,7 @@ function Dashboard({
 
           failedResult.message ||
 
-            "Gagal memuat data Dashboard dari API Laravel."
+          "Gagal memuat data Dashboard dari API Laravel."
 
         );
 
@@ -746,7 +1176,7 @@ function Dashboard({
 
             ) ===
 
-              todayString
+            todayString
 
         ).length,
 
@@ -762,77 +1192,56 @@ function Dashboard({
 
 
 
-  // Tren tiket berdasarkan created_at dari API Laravel selama 7 hari terakhir.
+  const [selectedTrendDepartment, setSelectedTrendDepartment] = useState("all");
 
+  const trendDepartmentList = useMemo(() => {
+    const depts = new Set();
+    tickets.forEach((t) => {
+      if (t.department && t.department.trim()) depts.add(t.department.trim());
+    });
+    return Array.from(depts).sort();
+  }, [tickets]);
+
+  // Tren tiket berdasarkan created_at dari API Laravel selama 7 hari terakhir (mendukung filter departemen).
   const ticketTrendData = useMemo(() => {
-
     const days = [];
 
-
-
     for (let offset = 6; offset >= 0; offset -= 1) {
-
       const date = new Date();
-
       date.setHours(12, 0, 0, 0);
-
       date.setDate(date.getDate() - offset);
 
-
-
       const year = date.getFullYear();
-
       const month = String(date.getMonth() + 1).padStart(2, "0");
-
       const day = String(date.getDate()).padStart(2, "0");
-
       const key = `${year}-${month}-${day}`;
 
-
-
       days.push({
-
         key,
-
         label: date.toLocaleDateString("id-ID", { day: "numeric", month: "short" }),
-
         count: 0,
-
       });
-
     }
-
-
 
     const countsByDate = new Map(days.map((day) => [day.key, 0]));
 
+    const filtered = selectedTrendDepartment === "all"
+      ? tickets
+      : tickets.filter((t) => (t.department || "").trim().toLowerCase() === selectedTrendDepartment.trim().toLowerCase());
 
-
-    tickets.forEach((ticket) => {
-
+    filtered.forEach((ticket) => {
       if (!ticket.created_at) return;
-
       const dateKey = String(ticket.created_at).slice(0, 10);
-
       if (countsByDate.has(dateKey)) {
-
         countsByDate.set(dateKey, countsByDate.get(dateKey) + 1);
-
       }
-
     });
 
-
-
     return days.map((day) => ({
-
       ...day,
-
       count: countsByDate.get(day.key) || 0,
-
     }));
-
-  }, [tickets]);
+  }, [tickets, selectedTrendDepartment]);
 
 
 
@@ -1593,8 +2002,15 @@ function Dashboard({
 
         .dashboard-two-column {
           display: grid;
-          grid-template-columns: minmax(0, 1fr);
-          align-items: start;
+          grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
+          gap: 20px;
+          align-items: stretch;
+          margin-top: 20px;
+        }
+        @media (max-width: 960px) {
+          .dashboard-two-column {
+            grid-template-columns: minmax(0, 1fr);
+          }
         }
         .dashboard-two-column > .dashboard-card {
           height: auto;
@@ -1762,88 +2178,6 @@ function Dashboard({
 
       )}
 
-
-
-      <section className="dashboard-hero">
-
-        <img
-
-          src={bspHero}
-
-          alt="PT Bumi Siak Pusako"
-
-          className="dashboard-hero-image"
-
-        />
-
-
-
-        <div className="dashboard-hero-overlay" />
-
-
-
-        <div className="dashboard-hero-content">
-
-          <div className="dashboard-hero-top">
-
-            <span className="dashboard-hero-label">
-
-              PT BUMI SIAK PUSAKO
-
-            </span>
-
-
-
-            <span className="dashboard-hero-status">
-
-              <span />
-
-              SYSTEM ONLINE
-
-            </span>
-
-          </div>
-
-
-
-          <div className="dashboard-hero-copy">
-
-            <span>
-
-              INFORMATION TECHNOLOGY
-
-            </span>
-
-
-
-            <h2>
-
-              IT Helpdesk Portal
-
-            </h2>
-
-
-
-            <p>
-
-              Satu pusat kendali
-
-              untuk monitoring,
-
-              pengelolaan, dan
-
-              penyelesaian layanan IT.
-
-            </p>
-
-          </div>
-
-        </div>
-
-      </section>
-
-
-
       <section className="dashboard-section">
 
         <div className="dashboard-section-heading">
@@ -1920,7 +2254,7 @@ function Dashboard({
 
                     {loading
 
-                      ? "—"
+                      ? "â€”"
 
                       : card.value}
 
@@ -2004,7 +2338,7 @@ function Dashboard({
 
                 STATUS_META[
 
-                  status
+                status
 
                 ];
 
@@ -2046,13 +2380,13 @@ function Dashboard({
 
                       {loading
 
-                        ? "—"
+                        ? "â€”"
 
                         : statusCounts[
 
-                            status
+                        status
 
-                          ]}
+                        ]}
 
                     </strong>
 
@@ -2079,517 +2413,147 @@ function Dashboard({
       </section>
 
       <div className="dashboard-insight-grid">
-<section className="dashboard-card dashboard-trend-card">
+        <section className="dashboard-card dashboard-trend-card">
 
-        <div className="dashboard-card-heading">
-
-          <div>
-
-            <span>ANALYTICS</span>
-
-            <h2>Tren Tiket 7 Hari Terakhir</h2>
-
-            <p>Jumlah tiket yang dibuat setiap hari berdasarkan tanggal dari sistem.</p>
-
+          <div className="dashboard-card-heading">
+            <div>
+              <span>ANALYTICS</span>
+              <h2>Tren Tiket 7 Hari Terakhir</h2>
+              <p>Jumlah tiket yang dibuat setiap hari berdasarkan tanggal dari sistem.</p>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "var(--dash-muted)" }}>
+                <span>Departemen:</span>
+                <select
+                  value={selectedTrendDepartment}
+                  onChange={(event) => setSelectedTrendDepartment(event.target.value)}
+                  aria-label="Filter Departemen Tren Tiket"
+                  style={{
+                    fontSize: "11px",
+                    fontWeight: 600,
+                    padding: "4px 8px",
+                    borderRadius: "6px",
+                    border: "1px solid #cbd5e1",
+                    background: "#ffffff",
+                    color: "#0f172a",
+                  }}
+                >
+                  <option value="all">Semua Departemen</option>
+                  {trendDepartmentList.map((dept) => (
+                    <option key={dept} value={dept}>{dept}</option>
+                  ))}
+                </select>
+              </label>
+              <span className="dashboard-count-badge">
+                {loading ? "â€”" : `${ticketTrendData.reduce((sum, day) => sum + day.count, 0)} Tiket`}
+              </span>
+            </div>
           </div>
 
-          <span className="dashboard-count-badge">
-
-            {loading ? "—" : `${ticketTrendData.reduce((sum, day) => sum + day.count, 0)} Tiket`}
-
-          </span>
-
-        </div>
 
 
+          <div
 
-        <div
+            className="dashboard-ticket-trend"
 
-          className="dashboard-ticket-trend"
+            role="img"
 
-          role="img"
+            aria-label="Grafik jumlah tiket yang dibuat selama tujuh hari terakhir"
 
-          aria-label="Grafik jumlah tiket yang dibuat selama tujuh hari terakhir"
+          >
 
-        >
+            {loading ? (
 
-          {loading ? (
+              <div className="chart-empty-state">Memuat data tiket...</div>
 
-            <div className="chart-empty-state">Memuat data tiket...</div>
+            ) : (
 
-          ) : (
+              ticketTrendData.map((day) => {
 
-            ticketTrendData.map((day) => {
+                const barHeight = day.count === 0
 
-              const barHeight = day.count === 0
+                  ? 4
 
-                ? 4
-
-                : Math.max(12, (day.count / ticketTrendMax) * 150);
+                  : Math.max(12, (day.count / ticketTrendMax) * 150);
 
 
 
-              return (
+                return (
 
-                <div className="ticket-trend-column" key={day.key}>
+                  <div className="ticket-trend-column" key={day.key}>
 
-                  <strong>{day.count}</strong>
+                    <strong>{day.count}</strong>
 
-                  <div className="ticket-trend-bar-area">
+                    <div className="ticket-trend-bar-area">
 
-                    <span
+                      <span
 
-                      className={`ticket-trend-bar ${day.key === todayString ? "today" : ""}`}
+                        className={`ticket-trend-bar ${day.key === todayString ? "today" : ""}`}
 
-                      style={{ height: `${barHeight}px` }}
+                        style={{ height: `${barHeight}px` }}
 
-                      title={`${day.label}: ${day.count} tiket`}
+                        title={`${day.label}: ${day.count} tiket`}
 
-                    />
+                      />
+
+                    </div>
+
+                    <small>{day.label}</small>
 
                   </div>
 
-                  <small>{day.label}</small>
+                );
 
-                </div>
+              })
 
-              );
-
-            })
-
-          )}
-
-        </div>
-
-        {!loading && tickets.length === 0 && (
-
-          <p className="dashboard-trend-note">
-
-            Belum ada data tiket untuk ditampilkan. Grafik akan terisi setelah tiket tersedia di sistem.
-
-          </p>
-
-        )}
-
-      </section>
-
-<section className="dashboard-card">
-
-        <div className="dashboard-card-heading">
-
-          <div>
-
-            <span>
-
-              TICKETING
-
-            </span>
-
-
-
-            <h2>
-
-              Tiket Aktif
-
-            </h2>
-
-
-
-            <p>
-
-              Tiket yang masih
-
-              membutuhkan penanganan
-
-              tim IT.
-
-            </p>
+            )}
 
           </div>
 
-
-
-          <span className="dashboard-count-badge">
-
-            {loading
-
-              ? "—"
-
-              : `${activeTickets.length} Aktif`}
-
-          </span>
-
-        </div>
-
-
-
-        <div className="table-wrapper dashboard-active-ticket-scroll">
-
-          <table className="dashboard-table">
-
-            <thead>
-
-              <tr>
-
-                <th>
-
-                  Kode
-
-                </th>
-
-
-
-                <th>
-
-                  Judul
-
-                </th>
-
-
-
-                <th>
-
-                  Pelapor
-
-                </th>
-
-
-
-                <th>
-
-                  Teknisi
-
-                </th>
-
-
-
-                <th>
-
-                  Status
-
-                </th>
-
-
-
-                <th>
-
-                  Umur
-
-                </th>
-
-              <th>
-                  Status SLA
-                </th>
-              </tr>
-
-            </thead>
-
-
-
-            <tbody>
-
-              {loading ? (
-
-                <tr>
-
-                  <td
-
-                    colSpan="7"
-
-                    className="table-state"
-
-                  >
-
-                    Memuat data tiket...
-
-                  </td>
-
-                </tr>
-
-              ) : activeTickets.length ===
-
-                0 ? (
-
-                <tr>
-
-                  <td
-
-                    colSpan="7"
-
-                    className="table-state"
-
-                  >
-
-                    <strong>
-
-                      Tidak ada tiket aktif
-
-                    </strong>
-
-
-
-                    <span>
-
-                      Semua tiket telah
-
-                      ditangani atau ditutup.
-
-                    </span>
-
-                  </td>
-
-                </tr>
-
-              ) : (
-
-                activeTicketsOldest.slice(0, 10).map(
-
-                  (ticket) => {
-
-                    const age =
-
-                      getTicketAge(
-
-                        ticket.created_at
-
-                      );
-
-
-
-                    const statusMeta =
-
-                      getStatusMeta(
-
-                        ticket.status
-
-                      );
-
-
-
-                    const technicianName =
-
-                      getTechnicianName(
-
-                        ticket.technician_id
-
-                      );
-
-
-
-                    return (
-
-                      <tr
-
-                        key={
-
-                          ticket.id
-
-                        }
-
-                      >
-
-                        <td>
-
-                          <strong className="code-text">
-
-                            {
-
-                              ticket.code
-
-                            }
-
-                          </strong>
-
-                        </td>
-
-
-
-                        <td>
-
-                          <div className="dashboard-ticket-title">
-
-                            <strong>
-
-                              {
-
-                                ticket.title
-
-                              }
-
-                            </strong>
-
-
-
-                            {ticket.department && (
-
-                              <span>
-
-                                {
-
-                                  ticket.department
-
-                                }
-
-                              </span>
-
-                            )}
-
-                          </div>
-
-                        </td>
-
-
-
-                        <td>
-
-                          {
-
-                            ticket.reporter ||
-
-                            "-"
-
-                          }
-
-                        </td>
-
-
-
-                        <td>
-
-                          <div className="dashboard-technician-cell">
-
-                            <span className="mini-avatar">
-
-                              {ticket.technician_id
-
-                                ? technicianName
-
-                                    .charAt(
-
-                                      0
-
-                                    )
-
-                                    .toUpperCase()
-
-                                : "-"}
-
-                            </span>
-
-
-
-                            <span>
-
-                              {
-
-                                technicianName
-
-                              }
-
-                            </span>
-
-                          </div>
-
-                        </td>
-
-
-
-                        <td>
-
-                          <span
-
-                            className={`ticket-status status-${statusMeta.tone}`}
-
-                          >
-
-                            {
-
-                              statusMeta.label
-
-                            }
-
-                          </span>
-
-                        </td>
-
-
-
-                        <td>
-
-                          <span
-
-                            className={
-
-                              age >= 3
-
-                                ? "age-danger"
-
-                                : "age-normal"
-
-                            }
-
-                          >
-
-                            {
-
-                              age
-
-                            }{" "}
-
-                            hari
-
-                          </span>
-
-                        </td>
-                        <td>
-                          <span
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              padding: "4px 8px",
-                              borderRadius: "999px",
-                              fontSize: "11px",
-                              fontWeight: 700,
-                              whiteSpace: "nowrap",
-                              background:
-                                String(ticket.sla_status || "").toLowerCase() === "aman"
-                                  ? "#ecfdf3"
-                                  : String(ticket.sla_status || "").toLowerCase() === "hampir terlambat"
-                                  ? "#fffaeb"
-                                  : String(ticket.sla_status || "").toLowerCase() === "terlambat"
-                                  ? "#fef3f2"
-                                  : "#f2f4f7",
-                              color:
-                                String(ticket.sla_status || "").toLowerCase() === "aman"
-                                  ? "#027a48"
-                                  : String(ticket.sla_status || "").toLowerCase() === "hampir terlambat"
-                                  ? "#b54708"
-                                  : String(ticket.sla_status || "").toLowerCase() === "terlambat"
-                                  ? "#b42318"
-                                  : "#475467",
-                              border: "1px solid #eaecf0",
-                            }}
-                          >
-                            {ticket.sla_status || "Belum tersedia"}
-                          </span>
-                        </td>
-                      </tr>
-
-                    );
-
+          {!loading && tickets.length === 0 && (
+
+            <p className="dashboard-trend-note">
+
+              Belum ada data tiket untuk ditampilkan. Grafik akan terisi setelah tiket tersedia di sistem.
+
+            </p>
+
+          )}
+
+        </section>
+
+        <section className="dashboard-card">
+          <div className="dashboard-card-heading">
+            <div>
+              <span>TICKETING</span>
+              <h2>Tiket Aktif</h2>
+              <p>Tiket yang masih membutuhkan penanganan tim IT.</p>
+            </div>
+            <span className="dashboard-count-badge">
+              {loading ? "â€”" : `${activeTickets.length} Aktif`}
+            </span>
+          </div>
+
+          <div className="dashboard-active-ticket-scroll" style={{ overflowY: "auto", padding: "12px 16px" }}>
+            {loading ? (
+              <div style={{ padding: "30px", textAlign: "center", color: "#64748b", fontSize: "13px" }}>
+                Memuat data tiket aktif...
+              </div>
+            ) : (
+              <ActiveTicketsCards
+                tickets={activeTicketsOldest.slice(0, 12)}
+                getTechnicianName={getTechnicianName}
+                onSelectTicket={(ticket) => {
+                  if (typeof setCurrentPage === "function") {
+                    setCurrentPage("semua-tiket");
+                  } else {
+                    router.visit("/admin/semua-tiket");
                   }
-
-                )
-
-              )}
-
-            </tbody>
-
-          </table>
-
-        </div>
-
-      </section>
+                }}
+              />
+            )}
+          </div>
+        </section>
       </div>
 
 
@@ -2658,7 +2622,7 @@ function Dashboard({
 
                 {loading
 
-                  ? "—"
+                  ? "â€”"
 
                   : technicians.length}
 
@@ -2710,7 +2674,7 @@ function Dashboard({
 
                 {loading
 
-                  ? "—"
+                  ? "â€”"
 
                   : unassignedTickets}
 
@@ -2760,7 +2724,7 @@ function Dashboard({
 
               <strong>
 
-                {loading ? "—" : activeSlaWarningCount}
+                {loading ? "â€”" : activeSlaWarningCount}
 
               </strong>
 
@@ -2791,53 +2755,28 @@ function Dashboard({
 
 
       <section className="dashboard-card">
-         <div className="dashboard-card-heading">
-           <div>
-             <span>SERVICE LEVEL AGREEMENT</span>
-             <h2>Ringkasan SLA</h2>
-             <p>Distribusi pencapaian SLA berdasarkan perhitungan dari Laravel.</p>
-           </div>
-           <span className="dashboard-count-badge">
-             {loading ? "—" : `${slaWarningCount} Perlu Perhatian`}
-           </span>
-         </div>
+        <div className="dashboard-card-heading">
+          <div>
+            <span>SERVICE LEVEL AGREEMENT</span>
+            <h2>Ringkasan SLA</h2>
+            <p>Distribusi pencapaian SLA berdasarkan status pemenuhan target waktu penanganan.</p>
+          </div>
+          <span className="dashboard-count-badge">
+            {loading ? "â€”" : `${slaWarningCount} Perlu Perhatian`}
+          </span>
+        </div>
 
-         <div style={{
-           display: "grid",
-           gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))",
-           gap: "12px",
-         }}>
-           {[
-             { label: "Aman", value: slaCounts.Aman, color: "#027a48", background: "#ecfdf3" },
-             { label: "Hampir Terlambat", value: slaCounts["Hampir Terlambat"], color: "#b54708", background: "#fffaeb" },
-             { label: "Terlambat", value: slaCounts.Terlambat, color: "#b42318", background: "#fef3f2" },
-             { label: "Tepat Waktu", value: slaCounts["Tepat Waktu"], color: "#175cd3", background: "#eff8ff" },
-             { label: "Selesai Terlambat", value: slaCounts["Selesai Terlambat"], color: "#b42318", background: "#fef3f2" },
-           ].map((item) => (
-             <article key={item.label} style={{
-               padding: "16px",
-               borderRadius: "12px",
-               background: item.background,
-               border: `1px solid ${item.color}22`,
-             }}>
-               <strong style={{ display: "block", fontSize: "24px", color: item.color }}>
-                 {loading ? "—" : item.value}
-               </strong>
-               <span style={{ display: "block", marginTop: "4px", fontSize: "12px", fontWeight: 700, color: item.color }}>
-                 {item.label}
-               </span>
-             </article>
-           ))}
-         </div>
+        <div style={{ padding: "12px 20px" }}>
+          <SlaDonutChart counts={slaCounts} loading={loading} />
+          {!loading && slaCounts["Belum tersedia"] > 0 && (
+            <p style={{ margin: "4px 0 10px", textAlign: "center", color: "#667085", fontSize: "11px" }}>
+              {slaCounts["Belum tersedia"]} tiket belum memiliki informasi SLA dari API.
+            </p>
+          )}
+        </div>
+      </section>
 
-         {!loading && slaCounts["Belum tersedia"] > 0 && (
-           <p style={{ margin: "12px 0 0", color: "#667085", fontSize: "12px" }}>
-             {slaCounts["Belum tersedia"]} tiket belum memiliki informasi SLA dari API.
-           </p>
-         )}
-       </section>
-
-       <div className="dashboard-two-column">
+      <div className="dashboard-two-column">
 
         <section className="dashboard-card">
 
@@ -2873,7 +2812,7 @@ function Dashboard({
 
             <span className="technician-count-badge">
 
-              {loading ? "—" : `${technicianDashboardData.length} Teknisi`}
+              {loading ? "â€”" : `${technicianDashboardData.length} Teknisi`}
 
             </span>
 
@@ -2881,556 +2820,220 @@ function Dashboard({
 
 
 
-          <div className="technician-list">
-
-            {loading ? (
-
-              <div className="dashboard-empty-state">
-
-                <strong>
-
-                  Memuat data teknisi
-
-                </strong>
-
-
-
-                <span>
-
-                  Data terbaru sedang
-
-                  diproses.
-
-                </span>
-
-              </div>
-
-            ) : technicianDashboardData.length ===
-
-              0 ? (
-
-              <div className="dashboard-empty-state">
-
-                <strong>
-
-                  Belum ada teknisi
-
-                </strong>
-
-
-
-                <span>
-
-                  Data teknisi aktif
-
-                  belum tersedia.
-
-                </span>
-
-              </div>
-
-            ) : (
-
-              technicianDashboardData.map(
-
-                (tech) => {
-
-                  const loadStatus =
-
-                    getTechnicianLoadStatus(
-
-                      tech.activeCount,
-
-                      tech.maxTickets
-
-                    );
-
-
-
-                  const percentage =
-
-                    Math.min(
-
-                      (
-
-                        tech.activeCount /
-
-                        tech.maxTickets
-
-                      ) *
-
-                        100,
-
-                      100
-
-                    );
-
-
-
-                  const name = getTechnicianDisplayName(tech);
-
-
-
-                  return (
-
-                    <div
-
-                      className="technician-row"
-
-                      key={
-
-                        tech.id
-
-                      }
-
-                    >
-
-                      <div className="technician-avatar">
-
-                        {name
-
-                          .charAt(
-
-                            0
-
-                          )
-
-                          .toUpperCase()}
-
-                      </div>
-
-
-
-                      <div className="technician-info">
-
-                        <strong>
-
-                          {name}
-
-                        </strong>
-
-
-
-                        <span>
-
-                          {getTechnicianPosition(tech)}
-
-                        </span>
-
-                      </div>
-
-
-
-                      <div className="technician-load">
-
-                        <div className="load-number">
-
-                          <strong>
-
-                            {
-
-                              tech.activeCount
-
-                            }
-
-                          </strong>
-
-
-
-                          <span>
-
-                            /{" "}
-
-                            {
-
-                              tech.maxTickets
-
-                            }
-
-                          </span>
-
-                        </div>
-
-
-
-                        <div className="load-bar">
-
-                          <span
-
-                            className={`load-progress ${loadStatus.tone}`}
-
-                            style={{
-
-                              width: `${percentage}%`,
-
-                            }}
-
-                          />
-
-                        </div>
-
-                      </div>
-
-
-
-
-                    </div>
-
-                  );
-
-                }
-
-              )
-
-            )}
-
+          <div style={{ padding: "12px 20px" }}>
+            <TechnicianLoadChart
+              technicians={technicianDashboardData}
+              loading={loading}
+              getTechnicianDisplayName={getTechnicianDisplayName}
+            />
           </div>
 
         </section>
 
 
 
-        </div>
+        <section className="dashboard-card">
+          <div className="dashboard-card-heading">
+            <div>
+              <span>PRIORITAS</span>
+              <h2>Distribusi Prioritas</h2>
+              <p>Komposisi tiket berdasarkan tingkat prioritas penanganan.</p>
+            </div>
+            <span className="dashboard-count-badge">
+              {loading ? "â€”" : `${tickets.length} Tiket`}
+            </span>
+          </div>
+          <div style={{ padding: "16px 20px" }}>
+            <PriorityHalfDonutChart
+              priorityCounts={priorityCounts}
+              totalTickets={tickets.length}
+            />
+          </div>
+        </section>
+
+      </div>
 
       <section className="dashboard-card technician-monthly-card">
-
-          <div className="dashboard-card-heading">
-
-            <div>
-
-              <span>ANALYTICS</span>
-
-              <h2>Beban Tiket Teknisi</h2>
-
-              <p>Jumlah tiket yang ditugaskan kepada setiap teknisi pada bulan terpilih.</p>
-
-            </div>
-
-          </div>
-
-          <div className="technician-chart-filters">
-
-            <label>
-
-              <span>Bulan</span>
-
-              <select value={selectedLoadMonth} onChange={(event) => setSelectedLoadMonth(event.target.value)} aria-label="Pilih bulan">
-
-                {Array.from({ length: 12 }, (_, index) => {
-
-                  const value = String(index + 1).padStart(2, "0");
-
-                  const label = new Date(2000, index, 1).toLocaleDateString("id-ID", { month: "long" });
-
-                  return <option key={value} value={value}>{label}</option>;
-
-                })}
-
-              </select>
-
-            </label>
-
-            <label>
-
-              <span>Tahun</span>
-
-              <select value={selectedLoadYear} onChange={(event) => setSelectedLoadYear(event.target.value)} aria-label="Pilih tahun">
-
-                {availableLoadYears.map((year) => <option key={year} value={year}>{year}</option>)}
-
-              </select>
-
-            </label>
-
-          </div>
-
-          <div className="technician-chart-summary">
-
-            <strong>{technicianMonthlyLoadData.reduce((sum, tech) => sum + tech.monthlyCount, 0)}</strong>
-
-            <span>Total tiket ditugaskan · {selectedLoadMonthLabel}</span>
-
-          </div>
-
-          <div className="technician-line-chart">
-
-            {loading ? (
-
-              <div className="chart-empty-state">Memuat data...</div>
-
-            ) : technicianMonthlyLoadData.length === 0 ? (
-
-              <div className="chart-empty-state">Belum ada data teknisi.</div>
-
-            ) : technicianMonthlyLoadData.every((tech) => tech.monthlyCount === 0) ? (
-
-              <div className="chart-empty-state">Tidak ada tiket yang ditugaskan pada {selectedLoadMonthLabel}.</div>
-
-            ) : (
-
-              <div className="technician-line-chart-scroll">
-
-                <svg
-
-                  className="technician-line-chart-svg"
-
-                  viewBox={`0 0 ${Math.max(760, technicianMonthlyLoadData.length * 105 + 100)} 310`}
-
-                  role="img"
-
-                  aria-label={`Grafik garis beban tiket teknisi bulan ${selectedLoadMonthLabel}`}
-
-                >
-
-                  {Array.from({ length: 5 }, (_, index) => {
-
-                    const y = 245 - index * 52;
-
-                    const value = Math.round((technicianMonthlyLoadMax * index) / 4);
-
-                    return (
-
-                      <g key={`grid-${index}`}>
-
-                        <line x1="54" y1={y} x2={Math.max(730, technicianMonthlyLoadData.length * 105 + 55)} y2={y} className="technician-line-grid" />
-
-                        <text x="42" y={y + 4} textAnchor="end" className="technician-line-axis-label">{value}</text>
-
-                      </g>
-
-                    );
-
-                  })}
-
-                  <polyline
-
-                    className="technician-line-path"
-
-                    points={technicianMonthlyLoadData.map((tech, index) => {
-
-                      const x = 70 + index * (Math.max(730, technicianMonthlyLoadData.length * 105 + 55) - 70) / Math.max(technicianMonthlyLoadData.length - 1, 1);
-
-                      const y = 245 - (tech.monthlyCount / technicianMonthlyLoadMax) * 208;
-
-                      return `${x},${y}`;
-
-                    }).join(" ")}
-
-                  />
-
-                  {technicianMonthlyLoadData.map((tech, index) => {
-
-                    const x = 70 + index * (Math.max(730, technicianMonthlyLoadData.length * 105 + 55) - 70) / Math.max(technicianMonthlyLoadData.length - 1, 1);
-
-                    const y = 245 - (tech.monthlyCount / technicianMonthlyLoadMax) * 208;
-
-                    const name = getTechnicianDisplayName(tech);
-
-                    return (
-
-                      <g key={tech.id}>
-
-                        <line x1={x} y1="245" x2={x} y2="251" className="technician-line-tick" />
-
-                        <circle cx={x} cy={y} r="6" className="technician-line-point">
-
-                          <title>{`${name}: ${tech.monthlyCount} tiket`}</title>
-
-                        </circle>
-
-                        <text x={x} y={y - 13} textAnchor="middle" className="technician-line-value">{tech.monthlyCount}</text>
-
-                        <text x={x} y="270" textAnchor="middle" className="technician-line-name">{name.length > 14 ? `${name.slice(0, 13)}…` : name}</text>
-
-                      </g>
-
-                    );
-
-                  })}
-
-                  <line x1="54" y1="245" x2={Math.max(730, technicianMonthlyLoadData.length * 105 + 55)} y2="245" className="technician-line-axis" />
-
-                </svg>
-
-              </div>
-
-            )}
-
-          </div>
-
-          <div className="chart-legend technician-line-legend">
-
-            <span><i className="legend-dot normal" /> Jumlah tiket per teknisi</span>
-
-          </div>
-
-          <p className="technician-chart-note">
-
-            Dihitung dari tanggal tiket dibuat dan teknisi yang ditugaskan. Semua status tiket ikut dihitung.
-
-          </p>
-
-        </section>
-
-<section className="dashboard-card">
 
         <div className="dashboard-card-heading">
 
           <div>
 
-            <span>
+            <span>ANALYTICS</span>
 
-              PRIORITAS
+            <h2>Beban Tiket Teknisi</h2>
 
-            </span>
-
-
-
-            <h2>
-
-              Distribusi Prioritas
-
-            </h2>
-
-
-
-            <p>
-
-              Komposisi tiket
-
-              berdasarkan tingkat prioritas.
-
-            </p>
+            <p>Jumlah tiket yang ditugaskan kepada setiap teknisi pada bulan terpilih.</p>
 
           </div>
 
         </div>
 
+        <div className="technician-chart-filters">
 
+          <label>
 
-        <div className="priority-grid">
+            <span>Bulan</span>
 
-          {PRIORITY_META.map(
+            <select value={selectedLoadMonth} onChange={(event) => setSelectedLoadMonth(event.target.value)} aria-label="Pilih bulan">
 
-            (item) => {
+              {Array.from({ length: 12 }, (_, index) => {
 
-              const value =
+                const value = String(index + 1).padStart(2, "0");
 
-                priorityCounts[
+                const label = new Date(2000, index, 1).toLocaleDateString("id-ID", { month: "long" });
 
-                  item.key
+                return <option key={value} value={value}>{label}</option>;
 
-                ];
+              })}
 
+            </select>
 
+          </label>
 
-              const percentage =
+          <label>
 
-                tickets.length >
+            <span>Tahun</span>
 
-                0
+            <select value={selectedLoadYear} onChange={(event) => setSelectedLoadYear(event.target.value)} aria-label="Pilih tahun">
 
-                  ? (
+              {availableLoadYears.map((year) => <option key={year} value={year}>{year}</option>)}
 
-                      value /
+            </select>
 
-                      tickets.length
+          </label>
 
-                    ) *
+        </div>
 
-                    100
+        <div className="technician-chart-summary">
 
-                  : 0;
+          <strong>{technicianMonthlyLoadData.reduce((sum, tech) => sum + tech.monthlyCount, 0)}</strong>
 
+          <span>Total tiket ditugaskan Â· {selectedLoadMonthLabel}</span>
 
+        </div>
 
-              return (
+        <div className="technician-line-chart">
 
-                <article
+          {loading ? (
 
-                  className={`priority-item ${item.tone}`}
+            <div className="chart-empty-state">Memuat data...</div>
 
-                  key={
+          ) : technicianMonthlyLoadData.length === 0 ? (
 
-                    item.key
+            <div className="chart-empty-state">Belum ada data teknisi.</div>
 
-                  }
+          ) : technicianMonthlyLoadData.every((tech) => tech.monthlyCount === 0) ? (
 
-                >
+            <div className="chart-empty-state">Tidak ada tiket yang ditugaskan pada {selectedLoadMonthLabel}.</div>
 
-                  <div className="priority-top">
+          ) : (
 
-                    <span>
+            <div className="technician-line-chart-scroll">
 
-                      {item.label}
+              <svg
 
-                    </span>
+                className="technician-line-chart-svg"
 
+                viewBox={`0 0 ${Math.max(760, technicianMonthlyLoadData.length * 105 + 100)} 310`}
 
+                role="img"
 
-                    <strong>
+                aria-label={`Grafik garis beban tiket teknisi bulan ${selectedLoadMonthLabel}`}
 
-                      {loading
+              >
 
-                        ? "—"
+                {Array.from({ length: 5 }, (_, index) => {
 
-                        : value}
+                  const y = 245 - index * 52;
 
-                    </strong>
+                  const value = Math.round((technicianMonthlyLoadMax * index) / 4);
 
-                  </div>
+                  return (
 
+                    <g key={`grid-${index}`}>
 
+                      <line x1="54" y1={y} x2={Math.max(730, technicianMonthlyLoadData.length * 105 + 55)} y2={y} className="technician-line-grid" />
 
-                  <div className="priority-progress">
+                      <text x="42" y={y + 4} textAnchor="end" className="technician-line-axis-label">{value}</text>
 
-                    <span
+                    </g>
 
-                      style={{
+                  );
 
-                        width: `${percentage}%`,
+                })}
 
-                      }}
+                <polyline
 
-                    />
+                  className="technician-line-path"
 
-                  </div>
+                  points={technicianMonthlyLoadData.map((tech, index) => {
 
+                    const x = 70 + index * (Math.max(730, technicianMonthlyLoadData.length * 105 + 55) - 70) / Math.max(technicianMonthlyLoadData.length - 1, 1);
 
+                    const y = 245 - (tech.monthlyCount / technicianMonthlyLoadMax) * 208;
 
-                  <small>
+                    return `${x},${y}`;
 
-                    {loading
+                  }).join(" ")}
 
-                      ? "Memuat..."
+                />
 
-                      : `${percentage.toFixed(
+                {technicianMonthlyLoadData.map((tech, index) => {
 
-                          0
+                  const x = 70 + index * (Math.max(730, technicianMonthlyLoadData.length * 105 + 55) - 70) / Math.max(technicianMonthlyLoadData.length - 1, 1);
 
-                        )}% dari seluruh tiket`}
+                  const y = 245 - (tech.monthlyCount / technicianMonthlyLoadMax) * 208;
 
-                  </small>
+                  const name = getTechnicianDisplayName(tech);
 
-                </article>
+                  return (
 
-              );
+                    <g key={tech.id}>
 
-            }
+                      <line x1={x} y1="245" x2={x} y2="251" className="technician-line-tick" />
+
+                      <circle cx={x} cy={y} r="6" className="technician-line-point">
+
+                        <title>{`${name}: ${tech.monthlyCount} tiket`}</title>
+
+                      </circle>
+
+                      <text x={x} y={y - 13} textAnchor="middle" className="technician-line-value">{tech.monthlyCount}</text>
+
+                      <text x={x} y="270" textAnchor="middle" className="technician-line-name">{name.length > 14 ? `${name.slice(0, 13)}…` : name}</text>
+
+                    </g>
+
+                  );
+
+                })}
+
+                <line x1="54" y1="245" x2={Math.max(730, technicianMonthlyLoadData.length * 105 + 55)} y2="245" className="technician-line-axis" />
+
+              </svg>
+
+            </div>
 
           )}
 
         </div>
 
+        <div className="chart-legend technician-line-legend">
+
+          <span><i className="legend-dot normal" /> Jumlah tiket per teknisi</span>
+
+        </div>
+
+        <p className="technician-chart-note">
+
+          Dihitung dari tanggal tiket dibuat dan teknisi yang ditugaskan. Semua status tiket ikut dihitung.
+
+        </p>
+
       </section>
 
 
-
-      
-
-
-
-      
 
 
 
@@ -3449,7 +3052,7 @@ function Dashboard({
                 <h2 id="dashboard-status-modal-title">Tiket {selectedStatus}</h2>
                 <p>{tickets.filter((ticket) => normalizeTicketStatus(ticket.status) === selectedStatus).length} tiket dengan status {selectedStatus}</p>
               </div>
-              <button type="button" className="dashboard-status-modal-close" onClick={() => setSelectedStatus(null)} aria-label="Tutup">×</button>
+              <button type="button" className="dashboard-status-modal-close" onClick={() => setSelectedStatus(null)} aria-label="Tutup">Ã—</button>
             </div>
 
             <div className="dashboard-status-modal-list">
@@ -3508,3 +3111,5 @@ function Dashboard({
 
 
 export default Dashboard;
+
+

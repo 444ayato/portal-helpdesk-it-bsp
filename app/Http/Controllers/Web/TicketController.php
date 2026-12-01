@@ -48,7 +48,7 @@ class TicketController extends Controller
             ->orderByDesc('created_at')
             ->get();
 
-        $categories = ProblemCategory::where('is_active', true)->orderBy('name')->get();
+        $categories = ProblemCategory::orderBy('name')->get();
 
         return Inertia::render('User/TiketSaya', [
             'tickets' => $tickets,
@@ -76,7 +76,7 @@ class TicketController extends Controller
             'logs',
         ])->orderByDesc('created_at')->get();
 
-        $categories = ProblemCategory::where('is_active', true)->orderBy('name')->get();
+        $categories = ProblemCategory::orderBy('name')->get();
         $employees = Employee::where('is_active', true)->orderBy('name')->get();
         $technicians = Technician::with('employee')->where('is_active', true)->get();
 
@@ -111,7 +111,7 @@ class TicketController extends Controller
             'category',
         ])->orderByDesc('created_at')->get();
 
-        $categories = ProblemCategory::where('is_active', true)->orderBy('name')->get();
+        $categories = ProblemCategory::orderBy('name')->get();
 
         return Inertia::render('Ticketing/LaporanTiket', [
             'tickets' => $tickets,

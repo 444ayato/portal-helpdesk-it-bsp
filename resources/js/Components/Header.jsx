@@ -244,8 +244,34 @@ function Header({
     setNotificationError,
   ] = useState("");
 
+  const [
+    showMobileUserDropdown,
+    setShowMobileUserDropdown,
+  ] = useState(false);
+
   const notificationRef =
     useRef(null);
+
+  const mobileUserDropdownRef =
+    useRef(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (
+        mobileUserDropdownRef.current &&
+        !mobileUserDropdownRef.current.contains(event.target)
+      ) {
+        setShowMobileUserDropdown(false);
+      }
+    };
+
+    if (showMobileUserDropdown) {
+      document.addEventListener("mousedown", handleOutsideClick);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+    };
+  }, [showMobileUserDropdown]);
 
 
   /*
@@ -582,24 +608,28 @@ function Header({
             width: auto !important;
           }
 
-          /* Avatar/nama akun disembunyikan di layar kecil agar
-             tombol Logout tetap mendapat ruang yang cukup. */
+          /* Tampilan profil & logout pada mobile: profil dapat diklik membuka dropdown logout */
+          .top-header .header-user-container {
+            display: flex !important;
+            position: relative !important;
+          }
+
           .top-header .header-user {
+            display: flex !important;
+            align-items: center !important;
+            cursor: pointer !important;
+            padding: 4px 6px !important;
+            border-radius: 6px !important;
+            background: #f8fafc !important;
+            border: 1px solid #e2e8f0 !important;
+          }
+
+          .top-header .header-user-info {
             display: none !important;
           }
 
-          .top-header .logout-button {
-            display: inline-flex !important;
-            flex: 0 0 auto !important;
-            align-items: center !important;
-            justify-content: center !important;
-            gap: 5px !important;
-            min-width: 64px !important;
-            min-height: 38px !important;
-            padding: 0 9px !important;
-            white-space: nowrap !important;
-            visibility: visible !important;
-            opacity: 1 !important;
+          .top-header .logout-button.desktop-only {
+            display: none !important;
           }
 
           .top-header .notification-wrapper {
@@ -987,30 +1017,91 @@ function Header({
         </div>
 
 
-        <div className="header-user">
+        <div className="header-user-container" ref={mobileUserDropdownRef}>
+          <div
+            className="header-user"
+            onClick={() => setShowMobileUserDropdown((prev) => !prev)}
+            role="button"
+            tabIndex={0}
+            title={`${displayName} - Klik untuk menu akun & logout`}
+            aria-label="Menu akun pengguna"
+          >
+            <div className="header-user-avatar">
+              👨‍💻
+            </div>
 
-          <div className="header-user-avatar">
-            👨‍💻
+            <div className="header-user-info">
+              <strong>
+                {displayName}
+              </strong>
+
+              <span>
+                {displayRole}
+              </span>
+            </div>
           </div>
 
-          <div className="header-user-info">
+          {showMobileUserDropdown && (
+            <div
+              className="mobile-user-dropdown"
+              style={{
+                position: "absolute",
+                top: "calc(100% + 8px)",
+                right: 0,
+                width: "220px",
+                background: "#ffffff",
+                border: "1px solid #e2e8f0",
+                borderRadius: "8px",
+                boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)",
+                padding: "8px",
+                zIndex: 1600,
+              }}
+            >
+              <div style={{ padding: "8px 10px", borderBottom: "1px solid #f1f5f9", marginBottom: "4px" }}>
+                <strong style={{ display: "block", fontSize: "13px", color: "#0f172a" }}>
+                  {displayName}
+                </strong>
+                <span style={{ display: "block", fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
+                  {displayRole}
+                </span>
+              </div>
 
-            <strong>
-              {displayName}
-            </strong>
-
-            <span>
-              {displayRole}
-            </span>
-
-          </div>
-
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileUserDropdown(false);
+                  if (typeof onLogout === "function") {
+                    onLogout();
+                  } else {
+                    router.post("/logout");
+                  }
+                }}
+                style={{
+                  width: "100%",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  padding: "8px 10px",
+                  border: "none",
+                  borderRadius: "6px",
+                  background: "#fef2f2",
+                  color: "#b91c1c",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  textAlign: "left",
+                }}
+              >
+                <span>↪</span>
+                <span>Keluar (Logout)</span>
+              </button>
+            </div>
+          )}
         </div>
-
 
         <button
           type="button"
-          className="logout-button"
+          className="logout-button desktop-only"
           onClick={() => {
             if (typeof onLogout === "function") {
               onLogout();
@@ -1021,7 +1112,6 @@ function Header({
           aria-label="Logout"
           title="Logout"
         >
-
           <span>
             ↪
           </span>
@@ -1029,7 +1119,6 @@ function Header({
           <span>
             Logout
           </span>
-
         </button>
 
       </div>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { router } from "@inertiajs/react";
 import Modal from "@/Components/Modal";
 import { useToast } from "@/Components/Toast";
+import StatusBadge from "@/Components/ui/StatusBadge";
 import { apiGet, apiPost, apiPut } from "@/Services/api";
 
 // ============================================================
@@ -1510,214 +1511,172 @@ function SemuaTiket({
 
       <Modal
         isOpen={showDetailModal}
-        title="🎫 Detail Tiket"
+        title="Detail Tiket"
         onClose={closeDetailModal}
-        width="850px"
+        width="800px"
       >
         {selectedTicket && (
-          <>
-            <div className="form-grid two-column">
-              <div className="form-group">
-                <label>Kode Tiket</label>
-                <input
-                  value={selectedTicket.code || "-"}
-                  readOnly
-                />
+          <div className="space-y-4 text-slate-800" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+            {/* Header info box with vertical divider | */}
+            <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "16px" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "8px" }}>
+                <span style={{ fontFamily: "monospace", fontSize: "14px", fontWeight: 700, color: "#0f172a", letterSpacing: "0.5px" }}>
+                  {selectedTicket.code || "-"}
+                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <StatusBadge type="status" value={selectedTicket.status} />
+                  <StatusBadge type="priority" value={selectedTicket.priority} />
+                </div>
               </div>
 
-              <div className="form-group">
-                <label>Status</label>
-                <input
-                  value={selectedTicket.status || "-"}
-                  readOnly
-                />
+              <h3 style={{ margin: "4px 0 8px", fontSize: "16px", fontWeight: 700, color: "#0f172a", lineHeight: 1.4 }}>
+                {selectedTicket.title || "(Tanpa Judul)"}
+              </h3>
+
+              {/* Applicant Info with vertical separator | */}
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", fontSize: "12px", color: "#475569", paddingTop: "8px", borderTop: "1px solid #e2e8f0" }}>
+                <span style={{ fontWeight: 600, color: "#1e293b" }}>
+                  {selectedTicket.reporter || "Anonim"}
+                </span>
+                <span style={{ color: "#cbd5e1" }}>|</span>
+                <span>{selectedTicket.department || "-"}</span>
+                <span style={{ color: "#cbd5e1" }}>|</span>
+                <span>{selectedTicket.area || "-"}</span>
+              </div>
+            </div>
+
+            {/* Read-only info grid */}
+            <div style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+              gap: "12px",
+              background: "#ffffff",
+              border: "1px solid #e2e8f0",
+              borderRadius: "8px",
+              padding: "16px",
+              fontSize: "12px",
+            }}>
+              <div>
+                <span style={{ display: "block", color: "#64748b", marginBottom: "2px" }}>Kategori Masalah</span>
+                <strong style={{ color: "#0f172a" }}>{selectedTicket.category?.name || "-"}</strong>
               </div>
 
-              <div className="form-group full">
-                <label>Judul Tiket</label>
-                <input
-                  value={selectedTicket.title || "-"}
-                  readOnly
-                />
+              <div>
+                <span style={{ display: "block", color: "#64748b", marginBottom: "2px" }}>Teknisi Penanggung Jawab</span>
+                <strong style={{ color: "#0f172a" }}>
+                  {getTechnicianName(selectedTicket.technician_id, selectedTicket.status)}
+                </strong>
               </div>
 
-              <div className="form-group">
-                <label>Pelapor</label>
-                <input
-                  value={selectedTicket.reporter || "-"}
-                  readOnly
-                />
+              <div>
+                <span style={{ display: "block", color: "#64748b", marginBottom: "2px" }}>Target SLA</span>
+                <strong style={{ color: "#0f172a" }} className="tabular-nums">
+                  {selectedTicket.sla_target_hours !== null && selectedTicket.sla_target_hours !== undefined
+                    ? `${selectedTicket.sla_target_hours} jam`
+                    : "-"}
+                </strong>
               </div>
 
-              <div className="form-group">
-                <label>Kategori Masalah</label>
-                <input
-                  value={selectedTicket.category?.name || "-"}
-                  readOnly
-                />
+              <div>
+                <span style={{ display: "block", color: "#64748b", marginBottom: "2px" }}>Status SLA</span>
+                <StatusBadge type="sla" value={selectedTicket.sla_status || "Belum tersedia"} />
               </div>
 
-              <div className="form-group">
-                <label>Department</label>
-                <input
-                  value={selectedTicket.department || "-"}
-                  readOnly
-                />
+              <div>
+                <span style={{ display: "block", color: "#64748b", marginBottom: "2px" }}>Batas Waktu SLA</span>
+                <strong style={{ color: "#0f172a", fontFamily: "monospace" }} className="tabular-nums">
+                  {formatDate(selectedTicket.sla_due_at)}
+                </strong>
               </div>
 
-              <div className="form-group">
-                <label>Area</label>
-                <input
-                  value={selectedTicket.area || "-"}
-                  readOnly
-                />
+              <div>
+                <span style={{ display: "block", color: "#64748b", marginBottom: "2px" }}>Sisa / Keterlambatan SLA</span>
+                <strong style={{ color: "#0f172a" }}>{getSlaTimeDescription(selectedTicket)}</strong>
               </div>
 
-              <div className="form-group">
-                <label>Teknisi</label>
-                <input
-                  value={getTechnicianName(
-                    selectedTicket.technician_id,
-                    selectedTicket.status
-                  )}
-                  readOnly
-                />
+              <div>
+                <span style={{ display: "block", color: "#64748b", marginBottom: "2px" }}>Waktu Dibuat</span>
+                <span style={{ color: "#334155" }} className="tabular-nums">{formatDate(selectedTicket.created_at)}</span>
               </div>
 
-              <div className="form-group">
-                <label>Prioritas</label>
-                <input
-                  value={selectedTicket.priority || "-"}
-                  readOnly
-                />
+              <div>
+                <span style={{ display: "block", color: "#64748b", marginBottom: "2px" }}>Terakhir Diperbarui</span>
+                <span style={{ color: "#334155" }} className="tabular-nums">{formatDate(selectedTicket.updated_at)}</span>
               </div>
 
-              <div className="form-group">
-                <label>Target SLA</label>
-                <input
-                  value={
-                    selectedTicket.sla_target_hours !== null &&
-                    selectedTicket.sla_target_hours !== undefined
-                      ? `${selectedTicket.sla_target_hours} jam`
-                      : "-"
-                  }
-                  readOnly
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Status SLA</label>
-                <input
-                  value={selectedTicket.sla_status || "-"}
-                  readOnly
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Batas Waktu SLA</label>
-                <input
-                  value={formatDate(selectedTicket.sla_due_at)}
-                  readOnly
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Sisa / Keterlambatan SLA</label>
-                <input
-                  value={getSlaTimeDescription(selectedTicket)}
-                  readOnly
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Tanggal Dibuat</label>
-                <input
-                  value={formatDate(selectedTicket.created_at)}
-                  readOnly
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Terakhir Diubah</label>
-                <input
-                  value={formatDate(selectedTicket.updated_at)}
-                  readOnly
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Tanggal Ditutup</label>
-                <input
-                  value={formatDate(selectedTicket.closed_at)}
-                  readOnly
-                />
-              </div>
-
-              <div className="form-group full">
-                <label>Deskripsi / Keluhan</label>
-                <textarea
-                  rows="5"
-                  value={
-                    selectedTicket.description ||
-                    "Tidak ada deskripsi."
-                  }
-                  readOnly
-                />
-              </div>
-
-              {selectedTicket.attachment_path && (
-                <div className="form-group full" style={{ marginTop: "12px" }}>
-                  <label>📎 Lampiran Bukti</label>
-                  <div style={{ marginTop: "6px" }}>
-                    {/\.(jpg|jpeg|png)$/i.test(selectedTicket.attachment_path) ? (
-                      <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                        <img
-                          src={`/storage/${selectedTicket.attachment_path}`}
-                          alt="Lampiran Bukti"
-                          style={{
-                            maxWidth: "100%",
-                            maxHeight: "320px",
-                            borderRadius: "8px",
-                            border: "1px solid #e5e7eb",
-                            objectFit: "contain",
-                          }}
-                        />
-                        <a
-                          href={`/storage/${selectedTicket.attachment_path}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="secondary-button"
-                          style={{ alignSelf: "flex-start", fontSize: "12px", textDecoration: "none" }}
-                        >
-                          🔍 Buka Ukuran Penuh
-                        </a>
-                      </div>
-                    ) : (
-                      <a
-                        href={`/storage/${selectedTicket.attachment_path}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="secondary-button"
-                        style={{ display: "inline-flex", alignItems: "center", gap: "6px", textDecoration: "none" }}
-                      >
-                        📄 Unduh / Buka Dokumen Lampiran (PDF)
-                      </a>
-                    )}
-                  </div>
+              {selectedTicket.closed_at && (
+                <div>
+                  <span style={{ display: "block", color: "#64748b", marginBottom: "2px" }}>Waktu Ditutup</span>
+                  <span style={{ color: "#334155" }} className="tabular-nums">{formatDate(selectedTicket.closed_at)}</span>
                 </div>
               )}
             </div>
 
-            <div className="modal-actions">
+            {/* Description */}
+            <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "14px", fontSize: "12px" }}>
+              <span style={{ display: "block", fontWeight: 600, color: "#475569", marginBottom: "6px" }}>Deskripsi / Keluhan</span>
+              <p style={{ margin: 0, fontSize: "13px", color: "#0f172a", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
+                {selectedTicket.description || "Tidak ada deskripsi keluhan."}
+              </p>
+            </div>
+
+            {/* Attachment */}
+            {selectedTicket.attachment_path && (
+              <div style={{ border: "1px solid #e2e8f0", borderRadius: "8px", padding: "14px" }}>
+                <span style={{ display: "block", fontSize: "12px", fontWeight: 600, color: "#475569", marginBottom: "8px" }}>
+                  📎 Lampiran Bukti
+                </span>
+                {/\.(jpg|jpeg|png)$/i.test(selectedTicket.attachment_path) ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                    <img
+                      src={`/storage/${selectedTicket.attachment_path}`}
+                      alt="Lampiran Bukti"
+                      style={{ maxHeight: "280px", borderRadius: "6px", border: "1px solid #e2e8f0", objectFit: "contain" }}
+                    />
+                    <a
+                      href={`/storage/${selectedTicket.attachment_path}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ alignSelf: "flex-start", fontSize: "12px", color: "#0284c7", fontWeight: 500, textDecoration: "underline" }}
+                    >
+                      🔍 Buka Ukuran Penuh
+                    </a>
+                  </div>
+                ) : (
+                  <a
+                    href={`/storage/${selectedTicket.attachment_path}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      padding: "8px 12px",
+                      fontSize: "12px",
+                      fontWeight: 500,
+                      color: "#1e293b",
+                      background: "#f1f5f9",
+                      borderRadius: "6px",
+                      border: "1px solid #cbd5e1",
+                      textDecoration: "none",
+                    }}
+                  >
+                    📄 Unduh / Buka Dokumen Lampiran (PDF)
+                  </a>
+                )}
+              </div>
+            )}
+
+            <div style={{ display: "flex", justifyContent: "flex-end", paddingTop: "8px" }}>
               <button
                 type="button"
                 className="secondary-button"
                 onClick={closeDetailModal}
               >
-                Kembali
+                Tutup
               </button>
             </div>
-          </>
+          </div>
         )}
       </Modal>
 
